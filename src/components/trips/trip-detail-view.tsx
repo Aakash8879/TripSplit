@@ -20,6 +20,7 @@ import {
   Users,
   Undo2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ExpenseForm,
   type InitialExpenseData,
@@ -65,6 +67,15 @@ export function TripDetailView({
   // Settle modal
   const [settleTarget, setSettleTarget] =
     React.useState<SettleDialogTarget | null>(null);
+
+  // Confirm delete/reverse dialog
+  const [confirmAction, setConfirmAction] = React.useState<{
+    type: "deleteExpense" | "reverseSettlement";
+    id: string;
+    title: string;
+    description: string;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = React.useState(false);
 
   // Add friend / Invite state
   const [friendEmail, setFriendEmail] = React.useState("");
@@ -153,33 +164,62 @@ export function TripDetailView({
       return;
     }
     setCopiedInvite(true);
+    toast.success("Invite link copied to clipboard");
     setTimeout(() => setCopiedInvite(false), 2000);
   }
 
-  async function handleDeleteExpense(expenseId: string) {
-    if (!confirm("Delete this expense? Balances will be recalculated.")) return;
-    const res = await fetch(`/api/trips/${trip.id}/expenses/${expenseId}`, {
-      method: "DELETE",
+  function handleDeleteExpense(expenseId: string) {
+    setConfirmAction({
+      type: "deleteExpense",
+      id: expenseId,
+      title: "Delete Expense",
+      description:
+        "Are you sure you want to delete this expense? All member balances will be recalculated.",
     });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(data.error || "Could not delete the expense. Please try again.");
-      return;
-    }
-    router.refresh();
   }
 
-  async function handleReverseSettlement(settlementId: string) {
-    if (!confirm("Reverse this settlement? Balances will be updated.")) return;
-    const res = await fetch(`/api/trips/${trip.id}/settlements/${settlementId}`, {
-      method: "PATCH",
+  function handleReverseSettlement(settlementId: string) {
+    setConfirmAction({
+      type: "reverseSettlement",
+      id: settlementId,
+      title: "Reverse Settlement",
+      description:
+        "Are you sure you want to reverse this settlement? Outstanding balances will be restored.",
     });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(data.error || "Could not reverse the settlement. Please try again.");
-      return;
+  }
+
+  async function executeConfirmedAction() {
+    if (!confirmAction) return;
+    setConfirmBusy(true);
+    try {
+      if (confirmAction.type === "deleteExpense") {
+        const res = await fetch(
+          `/api/trips/${trip.id}/expenses/${confirmAction.id}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          toast.error(data.error || "Could not delete the expense");
+          return;
+        }
+        toast.success("Expense deleted");
+      } else {
+        const res = await fetch(
+          `/api/trips/${trip.id}/settlements/${confirmAction.id}`,
+          { method: "PATCH" }
+        );
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          toast.error(data.error || "Could not reverse the settlement");
+          return;
+        }
+        toast.success("Settlement reversed");
+      }
+      setConfirmAction(null);
+      router.refresh();
+    } finally {
+      setConfirmBusy(false);
     }
-    router.refresh();
   }
 
   async function handleToggleMemberStatus(
@@ -193,9 +233,12 @@ export function TripDetailView({
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error || "Could not update the member. Please try again.");
+      toast.error(data.error || "Could not update the member");
       return;
     }
+    toast.success(
+      nextStatus === "ACTIVE" ? "Member reactivated" : "Member deactivated"
+    );
     router.refresh();
   }
 
@@ -324,40 +367,34 @@ export function TripDetailView({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
-        {(
-          [
-            { key: "expenses", label: `Expenses (${expenses.length})`, icon: Receipt },
-            { key: "balances", label: "Balances", icon: Scale },
-            {
-              key: "settlements",
-              label: `Settlements (${ledger.suggestedTransfers.length})`,
-              icon: CheckCircle2,
-            },
-            { key: "members", label: `Members (${activeMembers.length})`, icon: Users },
-            { key: "activity", label: "Audit Log", icon: History },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                active
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as TabKey)}
+        className="w-full"
+      >
+        <TabsList className="flex flex-wrap h-auto w-full sm:w-auto justify-start">
+          <TabsTrigger value="expenses">
+            <Receipt className="h-3.5 w-3.5" />
+            Expenses ({expenses.length})
+          </TabsTrigger>
+          <TabsTrigger value="balances">
+            <Scale className="h-3.5 w-3.5" />
+            Balances
+          </TabsTrigger>
+          <TabsTrigger value="settlements">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Settlements ({ledger.suggestedTransfers.length})
+          </TabsTrigger>
+          <TabsTrigger value="members">
+            <Users className="h-3.5 w-3.5" />
+            Members ({activeMembers.length})
+          </TabsTrigger>
+          <TabsTrigger value="activity">
+            <History className="h-3.5 w-3.5" />
+            Audit Log
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* Expenses Tab */}
       {activeTab === "expenses" && (
@@ -895,6 +932,33 @@ export function TripDetailView({
         target={settleTarget}
         onClose={() => setSettleTarget(null)}
       />
+
+      {/* Confirmation Dialog */}
+      <Dialog
+        open={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        title={confirmAction?.title ?? "Confirm"}
+        description={confirmAction?.description}
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConfirmAction(null)}
+            disabled={confirmBusy}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            onClick={executeConfirmedAction}
+            disabled={confirmBusy}
+          >
+            {confirmBusy ? "Working..." : "Confirm"}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

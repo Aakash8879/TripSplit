@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,6 +77,7 @@ function SettleDialogInner({
         setError(data.error || "Failed to record settlement");
         return;
       }
+      toast.success("Settlement recorded");
       onClose();
       onSuccess?.();
       router.refresh();
@@ -129,13 +131,26 @@ function SettleDialogInner({
             <Label htmlFor="settle-amount">
               Amount ({target.currency})
             </Label>
-            <span className="text-[11px] text-slate-500">
-              Suggested:{" "}
-              {formatMinorCurrency(
-                target.suggestedAmountMinor,
-                target.currency
-              )}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setAmountStr((target.suggestedAmountMinor / 200).toFixed(2))
+                }
+                className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 cursor-pointer"
+              >
+                50%
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setAmountStr((target.suggestedAmountMinor / 100).toString())
+                }
+                className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+              >
+                Full ({formatMinorCurrency(target.suggestedAmountMinor, target.currency)})
+              </button>
+            </div>
           </div>
           <Input
             id="settle-amount"

@@ -3,11 +3,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Check, Users, Wallet, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EXPENSE_CATEGORIES } from "@/lib/categories";
 import { cn, formatMinorCurrency, majorToMinor } from "@/lib/utils";
 import type { SplitMethodType } from "@/lib/finance/engine";
@@ -332,6 +335,7 @@ export function ExpenseForm({
         return;
       }
 
+      toast.success(isEditing ? "Expense updated" : "Expense added");
       if (onSuccess) {
         onSuccess(tripId);
       } else {
@@ -595,30 +599,73 @@ export function ExpenseForm({
           </div>
 
           {/* Split Method Tabs */}
-          <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-slate-100 p-1">
-            {(
-              [
-                { value: "EQUAL", label: "Equal" },
-                { value: "EXACT", label: "Exact" },
-                { value: "PERCENTAGE", label: "Percent %" },
-                { value: "UNEQUAL", label: "Custom" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => setSplitMethod(tab.value)}
-                className={cn(
-                  "rounded-lg py-1.5 text-xs font-medium transition-all cursor-pointer",
-                  splitMethod === tab.value
-                    ? "bg-white text-indigo-700 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            value={splitMethod}
+            onValueChange={(val) => setSplitMethod(val as SplitMethodType)}
+          >
+            <TabsList className="grid w-full grid-cols-4">
+              <TabsTrigger value="EQUAL">Equal</TabsTrigger>
+              <TabsTrigger value="EXACT">Exact</TabsTrigger>
+              <TabsTrigger value="PERCENTAGE">Percent %</TabsTrigger>
+              <TabsTrigger value="UNEQUAL">Custom</TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          {/* Live Allocation Helper */}
+          {totalMinor > 0 && splitMethod !== "EQUAL" && (
+            <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+              <span className="text-slate-500">
+                {splitMethod === "PERCENTAGE"
+                  ? "Percentage allocation"
+                  : "Split allocation"}
+              </span>
+              {splitMethod === "PERCENTAGE" ? (
+                (() => {
+                  const totalPct = participantList.reduce(
+                    (acc, m) => acc + (Number(percentageValues[m.userId]) || 0),
+                    0
+                  );
+                  const diff = Math.round((100 - totalPct) * 100) / 100;
+                  return (
+                    <Badge
+                      variant={
+                        Math.abs(diff) < 0.01 ? "positive" : "warning"
+                      }
+                      className="tabular-nums"
+                    >
+                      {Math.abs(diff) < 0.01
+                        ? "100% allocated"
+                        : `${diff > 0 ? `${diff}% left` : `${Math.abs(diff)}% over`}`}
+                    </Badge>
+                  );
+                })()
+              ) : (
+                (() => {
+                  const allocatedMinor = participantList.reduce((acc, m) => {
+                    try {
+                      const val = customSplitAmounts[m.userId];
+                      return acc + (val ? majorToMinor(val) : 0);
+                    } catch {
+                      return acc;
+                    }
+                  }, 0);
+                  const diffMinor = totalMinor - allocatedMinor;
+                  return (
+                    <Badge
+                      variant={diffMinor === 0 ? "positive" : "warning"}
+                      className="tabular-nums"
+                    >
+                      {diffMinor === 0
+                        ? "Balanced"
+                        : diffMinor > 0
+                          ? `${formatMinorCurrency(diffMinor, currency)} left`
+                          : `${formatMinorCurrency(Math.abs(diffMinor), currency)} over`}
+                    </Badge>
+                  );
+                })()
+              )}
+            </div>
+          )}
 
           {/* Participant Rows */}
           <div className="space-y-2">

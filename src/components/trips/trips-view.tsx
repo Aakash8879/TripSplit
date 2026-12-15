@@ -12,6 +12,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   cn,
   formatDateRange,
@@ -107,6 +109,7 @@ export function TripsView({
       setDescription("");
       setBudgetStr("");
       setEmailsInput("");
+      toast.success("Trip created");
       router.push(`/trips/${data.trip.id}`);
       router.refresh();
     } catch {
@@ -148,32 +151,19 @@ export function TripsView({
       </div>
 
       {/* Active / Archived Tabs */}
-      <div className="inline-flex rounded-xl bg-slate-100 p-1">
-        <button
-          type="button"
-          onClick={() => setTab("active")}
-          className={cn(
-            "rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer",
-            tab === "active"
-              ? "bg-white text-slate-900 shadow-2xs"
-              : "text-slate-600 hover:text-slate-900"
-          )}
-        >
-          Active ({trips.filter((t) => !t.isArchived).length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("archived")}
-          className={cn(
-            "rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer",
-            tab === "archived"
-              ? "bg-white text-slate-900 shadow-2xs"
-              : "text-slate-600 hover:text-slate-900"
-          )}
-        >
-          Archived ({trips.filter((t) => t.isArchived).length})
-        </button>
-      </div>
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as "active" | "archived")}
+      >
+        <TabsList>
+          <TabsTrigger value="active">
+            Active ({trips.filter((t) => !t.isArchived).length})
+          </TabsTrigger>
+          <TabsTrigger value="archived">
+            Archived ({trips.filter((t) => t.isArchived).length})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {filteredTrips.length === 0 ? (
         <EmptyState
