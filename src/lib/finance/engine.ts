@@ -205,7 +205,7 @@ export function calculateSplits(input: CalculateSplitsInput): CalculatedSplit[] 
 export interface LedgerMemberInput {
   userId: string;
   name: string;
-  email: string;
+  username: string;
   avatarUrl: string | null;
   status: "ACTIVE" | "INACTIVE";
 }
@@ -229,7 +229,7 @@ export interface LedgerSettlementInput {
 export interface MemberBalance {
   userId: string;
   name: string;
-  email: string;
+  username: string;
   avatarUrl: string | null;
   status: "ACTIVE" | "INACTIVE";
   totalPaidMinor: number;
@@ -269,7 +269,7 @@ export function calculateTripLedger(
     map.set(m.userId, {
       userId: m.userId,
       name: m.name,
-      email: m.email,
+      username: m.username,
       avatarUrl: m.avatarUrl,
       status: m.status,
       totalPaidMinor: 0,
@@ -287,7 +287,7 @@ export function calculateTripLedger(
       entry = {
         userId,
         name: "Former Member",
-        email: "",
+        username: "",
         avatarUrl: null,
         status: "INACTIVE",
         totalPaidMinor: 0,

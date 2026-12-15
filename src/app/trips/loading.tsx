@@ -1,5 +1,5 @@
-import { ShellSkeleton } from "@/components/layout/authenticated-shell";
+import { TripsSkeleton } from "@/components/layout/page-skeletons";
 
 export default function Loading() {
-  return <ShellSkeleton />;
+  return <TripsSkeleton />;
 }

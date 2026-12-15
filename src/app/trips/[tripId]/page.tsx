@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { TripDetailSkeleton } from "@/components/layout/page-skeletons";
 import { getTripWithLedger } from "@/lib/services/trip-ledger";
 import { TripDetailView } from "@/components/trips/trip-detail-view";
 
@@ -26,7 +27,7 @@ export default function TripDetailPage({
   params: Promise<{ tripId: string }>;
 }) {
   return (
-    <AuthenticatedShell>
+    <AuthenticatedShell fallback={<TripDetailSkeleton />}>
       {(user) => <TripDetailContent params={params} userId={user.id} />}
     </AuthenticatedShell>
   );

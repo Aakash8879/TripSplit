@@ -11,9 +11,14 @@ import {
   ArrowLeftRight,
   LogOut,
   Compass,
+  KeyRound,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
+import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
+import { Button } from "@/components/ui/button";
+import { NavigationProgress } from "@/components/layout/navigation-progress";
 import type { AuthenticatedUser } from "@/lib/auth";
 
 const NAV_ITEMS = [
@@ -34,6 +39,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const [recoveryOpen, setRecoveryOpen] = React.useState(false);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -48,6 +54,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+      <NavigationProgress />
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/90 bg-white">
         <div className="flex h-16 items-center gap-2.5 px-5 border-b border-slate-100">
@@ -102,18 +109,31 @@ export function AppShell({
                   {user.name}
                 </p>
                 <p className="truncate text-[11px] text-slate-500">
-                  {user.email}
+                  @{user.username}
                 </p>
               </div>
             </div>
             <button
               type="button"
+              onClick={() => setRecoveryOpen(true)}
+              title="Password recovery code"
+              aria-label="Password recovery code"
+              className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            >
+              <KeyRound className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={handleLogout}
               disabled={loggingOut}
               title="Sign out"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer disabled:opacity-50"
             >
-              <LogOut className="h-4 w-4" />
+              {loggingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
             </button>
           </div>
         </div>
@@ -133,12 +153,24 @@ export function AppShell({
           <Avatar name={user.name} avatarUrl={user.avatarUrl} size="xs" />
           <button
             type="button"
+            onClick={() => setRecoveryOpen(true)}
+            aria-label="Password recovery code"
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+          >
+            <KeyRound className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
             onClick={handleLogout}
             disabled={loggingOut}
             aria-label="Sign out"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
           >
-            <LogOut className="h-4 w-4" />
+            {loggingOut ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <LogOut className="h-4 w-4" />
+            )}
           </button>
         </div>
       </header>
@@ -146,9 +178,31 @@ export function AppShell({
       {/* Main Content */}
       <main className="flex-1 lg:pl-64 pb-20 lg:pb-10">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+          {!user.hasRecoveryCode && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-sm text-amber-900">
+                Create a recovery code so you can get back in if you forget your
+                password.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setRecoveryOpen(true)}
+              >
+                Create code
+              </Button>
+            </div>
+          )}
           {children}
         </div>
       </main>
+
+      <RecoveryCodeDialog
+        open={recoveryOpen}
+        onClose={() => setRecoveryOpen(false)}
+        username={user.username}
+        hasRecoveryCode={user.hasRecoveryCode}
+      />
 
       {/* Mobile Bottom Navigation */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-xs lg:hidden">

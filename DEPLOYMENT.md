@@ -64,7 +64,8 @@ Configure these variables in your hosting provider (Vercel, Railway, Render, Fly
 ## 4. Production Security Configuration
 
 - **Cookies**: `HttpOnly`, `SameSite=Lax`, `Secure: true` in `NODE_ENV === "production"`, 14-day HS256 JWT (`jose`).
-- **Rate Limiting**: `src/lib/rate-limit.ts` enforces 15 requests/minute/IP on `/api/auth/login` and `/api/auth/register`. For multi-instance deployments, replace the in-memory `Map` with Redis (e.g. Upstash Ratelimit).
+- **Passwords**: bcrypt hashes, 8-character minimum for new passwords. Recovery codes are random (80 bits), stored only as SHA-256 hashes, and work once. Resetting a password signs out every other session.
+- **Rate Limiting**: `src/lib/rate-limit.ts` enforces 15 requests/minute/IP on `/api/auth/login` and `/api/auth/register`, and 10 on `/api/auth/reset-password`. For multi-instance deployments, replace the in-memory `Map` with Redis (e.g. Upstash Ratelimit).
 - **Invitations**: Tokens use 24-byte `crypto.randomBytes`, expire after 7 days, enforce `invitation.email` if specified, and build URLs from `NEXT_PUBLIC_APP_URL` (falling back to request `host`).
 - **Receipt URLs**: Validated to allow only `http://` and `https://` schemes.
 

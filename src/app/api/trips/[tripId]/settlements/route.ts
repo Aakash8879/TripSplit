@@ -74,7 +74,7 @@ export async function POST(
           members: {
             include: {
               user: {
-                select: { id: true, name: true, email: true, avatarUrl: true },
+                select: { id: true, name: true, username: true, avatarUrl: true },
               },
             },
           },
@@ -94,7 +94,7 @@ export async function POST(
         trip.members.map((m) => ({
           userId: m.userId,
           name: m.user.name,
-          email: m.user.email,
+          username: m.user.username,
           avatarUrl: m.user.avatarUrl,
           status: m.status,
         })),

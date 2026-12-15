@@ -88,7 +88,7 @@ export function AcceptInviteCard({
             className="w-full"
             size="lg"
             onClick={handleJoin}
-            disabled={joining}
+            loading={joining}
           >
             {joining ? "Joining trip..." : "Join Trip"}
             {!joining && <ArrowRight className="h-4 w-4" />}

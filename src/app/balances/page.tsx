@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Scale, ArrowDownLeft, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { BalancesSkeleton } from "@/components/layout/page-skeletons";
 import { getUserDashboardSummary } from "@/lib/services/trip-ledger";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -201,7 +202,7 @@ async function BalancesContent({ userId }: { userId: string }) {
 
 export default function BalancesPage() {
   return (
-    <AuthenticatedShell>
+    <AuthenticatedShell fallback={<BalancesSkeleton />}>
       {(user) => <BalancesContent userId={user.id} />}
     </AuthenticatedShell>
   );

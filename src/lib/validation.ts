@@ -36,3 +36,90 @@ export function sanitizeRedirectPath(
   }
   return trimmed;
 }
+
+/** Usernames are case-insensitive; a leading "@" is accepted and dropped. */
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((value) => value.replace(/^@/, ""))
+  .pipe(
+    z
+      .string()
+      .min(3, "Username must be at least 3 characters")
+      .max(20, "Username must be 20 characters or fewer")
+      .regex(/^[a-z0-9_]+$/, "Use only letters, numbers and underscores")
+  );
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+const newPasswordSchema = z
+  .string()
+  .min(
+    MIN_PASSWORD_LENGTH,
+    `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
+  )
+  // bcrypt ignores everything after 72 bytes
+  .refine((value) => new TextEncoder().encode(value).length <= 72, {
+    message: "Password is too long",
+  });
+
+const passwordsMatch = {
+  check: (d: { password: string; confirmPassword: string }) =>
+    d.password === d.confirmPassword,
+  // `when` reports a mismatch even while other fields are still invalid
+  params: {
+    path: ["confirmPassword"],
+    message: "Passwords do not match",
+    when: ({ value }: { value: unknown }) =>
+      typeof value === "object" && value !== null,
+  },
+};
+
+export const registerSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Name must be at least 2 characters")
+      .max(60, "Name must be 60 characters or fewer"),
+    username: usernameSchema,
+    password: newPasswordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine(passwordsMatch.check, passwordsMatch.params);
+
+/** Existing users may still sign in with the email they registered with. */
+export const loginIdentifierSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "Enter your username")
+  .max(254)
+  .transform((value) => value.replace(/^@/, ""));
+
+export const loginSchema = z.object({
+  username: loginIdentifierSchema,
+  password: z.string().min(1, "Enter your password"),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    username: loginIdentifierSchema,
+    recoveryCode: z.string().trim().min(1, "Enter your recovery code").max(64),
+    password: newPasswordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine(passwordsMatch.check, passwordsMatch.params);
+
+/** First message per field, for showing errors beside form inputs. */
+export function firstFieldErrors(
+  error: z.ZodError
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const field = String(issue.path[0] ?? "form");
+    result[field] ??= issue.message;
+  }
+  return result;
+}

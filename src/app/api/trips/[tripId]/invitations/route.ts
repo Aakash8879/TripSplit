@@ -1,13 +1,8 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
 import { env } from "@/lib/env";
-
-const createInviteSchema = z.object({
-  email: z.string().trim().email().toLowerCase().optional(),
-});
 
 export async function POST(
   request: Request,
@@ -18,12 +13,6 @@ export async function POST(
     const { tripId } = await context.params;
     await requireTripMember(tripId, user.id);
 
-    const body = await request.json().catch(() => ({}));
-    const parsed = createInviteSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid email" }, { status: 400 });
-    }
-
     const token = crypto.randomBytes(24).toString("hex");
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
@@ -32,7 +21,6 @@ export async function POST(
         data: {
           tripId,
           token,
-          email: parsed.data.email ?? null,
           createdById: user.id,
           expiresAt,
         },

@@ -9,10 +9,10 @@ import {
 } from "../engine";
 
 const MEMBERS: LedgerMemberInput[] = [
-  { userId: "aakash", name: "Aakash", email: "a@x.com", avatarUrl: null, status: "ACTIVE" },
-  { userId: "rahul", name: "Rahul", email: "r@x.com", avatarUrl: null, status: "ACTIVE" },
-  { userId: "priya", name: "Priya", email: "p@x.com", avatarUrl: null, status: "ACTIVE" },
-  { userId: "aman", name: "Aman", email: "am@x.com", avatarUrl: null, status: "ACTIVE" },
+  { userId: "aakash", name: "Aakash", username: "a@x.com", avatarUrl: null, status: "ACTIVE" },
+  { userId: "rahul", name: "Rahul", username: "r@x.com", avatarUrl: null, status: "ACTIVE" },
+  { userId: "priya", name: "Priya", username: "p@x.com", avatarUrl: null, status: "ACTIVE" },
+  { userId: "aman", name: "Aman", username: "am@x.com", avatarUrl: null, status: "ACTIVE" },
 ];
 
 function expectZeroSum(balances: { netBalanceMinor: number }[]) {
@@ -345,7 +345,7 @@ describe("Financial Splitting Engine", () => {
     const inactiveRahul: LedgerMemberInput = {
       userId: "rahul",
       name: "Rahul",
-      email: "r@x.com",
+      username: "r@x.com",
       avatarUrl: null,
       status: "INACTIVE",
     };

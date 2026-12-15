@@ -26,13 +26,13 @@ export async function verifyPassword(
 
 export interface SessionPayload {
   userId: string;
-  email: string;
+  sessionVersion: number;
 }
 
 export async function createSessionToken(
   payload: SessionPayload
 ): Promise<string> {
-  return new SignJWT({ email: payload.email })
+  return new SignJWT({ v: payload.sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.userId)
     .setIssuedAt()
@@ -45,12 +45,13 @@ export async function verifySessionToken(
 ): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    if (!payload.sub || typeof payload.email !== "string") {
+    if (!payload.sub) {
       return null;
     }
     return {
       userId: payload.sub,
-      email: payload.email,
+      // Sessions issued before versions existed count as version 0
+      sessionVersion: typeof payload.v === "number" ? payload.v : 0,
     };
   } catch {
     return null;
@@ -77,8 +78,17 @@ export async function clearSessionCookie(): Promise<void> {
 export interface AuthenticatedUser {
   id: string;
   name: string;
-  email: string;
+  username: string;
+  email: string | null;
   avatarUrl: string | null;
+  hasRecoveryCode: boolean;
+}
+
+/** Finds a user by username, or by email for accounts that have one. */
+export function userWhere(identifier: string) {
+  return identifier.includes("@")
+    ? { email: identifier }
+    : { username: identifier };
 }
 
 export const getCurrentUser = cache(
@@ -99,12 +109,26 @@ export const getCurrentUser = cache(
       select: {
         id: true,
         name: true,
+        username: true,
         email: true,
         avatarUrl: true,
+        sessionVersion: true,
+        recoveryCodeHash: true,
       },
     });
 
-    return user;
+    if (!user || user.sessionVersion !== session.sessionVersion) {
+      return null;
+    }
+
+    return {
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      email: user.email,
+      avatarUrl: user.avatarUrl,
+      hasRecoveryCode: user.recoveryCodeHash !== null,
+    };
   }
 );
 

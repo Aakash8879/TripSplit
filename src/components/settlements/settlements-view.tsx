@@ -246,7 +246,7 @@ export function SettlementsView({
           <Button
             type="button"
             variant="destructive"
-            disabled={reversing}
+            loading={reversing}
             onClick={confirmReverse}
           >
             {reversing ? "Reversing..." : "Reverse Settlement"}

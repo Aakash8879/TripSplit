@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   // Direct (non-pooled) connection used by `prisma migrate`; runtime queries use the pooled DATABASE_URL.
   directUrl = env("DATABASE_URL_UNPOOLED")
@@ -44,13 +44,19 @@ enum SettlementStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  avatarUrl    String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String   @id @default(cuid())
+  name             String
+  username         String   @unique
+  /// Only set for accounts created before usernames; still accepted at sign-in.
+  email            String?  @unique
+  passwordHash     String
+  /// SHA-256 of the one-time password recovery code. Null until one is created.
+  recoveryCodeHash String?
+  /// Bumped on password reset so sessions issued earlier stop working.
+  sessionVersion   Int      @default(0)
+  avatarUrl        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   createdTrips        Trip[]               @relation("TripCreator")
   tripMemberships     TripMember[]
@@ -67,18 +73,18 @@ model User {
 }
 
 model Trip {
-  id          String    @id @default(cuid())
+  id          String   @id @default(cuid())
   name        String
   destination String
   description String?
   startDate   DateTime
   endDate     DateTime
   budgetMinor Int?
-  currency    String    @default("INR")
-  isArchived  Boolean   @default(false)
+  currency    String   @default("INR")
+  isArchived  Boolean  @default(false)
   createdById String
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   createdBy    User          @relation("TripCreator", fields: [createdById], references: [id])
   members      TripMember[]

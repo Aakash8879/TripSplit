@@ -3,6 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { AcceptInviteCard } from "@/components/trips/accept-invite-card";
+import { InviteSkeleton } from "@/components/layout/page-skeletons";
 
 async function InviteContent({
   params,
@@ -46,7 +47,7 @@ export default function InvitePage({
   params: Promise<{ token: string }>;
 }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+    <Suspense fallback={<InviteSkeleton />}>
       <InviteContent params={params} />
     </Suspense>
   );

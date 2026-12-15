@@ -78,7 +78,7 @@ export function TripDetailView({
   const [confirmBusy, setConfirmBusy] = React.useState(false);
 
   // Add friend / Invite state
-  const [friendEmail, setFriendEmail] = React.useState("");
+  const [friendUsername, setFriendUsername] = React.useState("");
   const [canOfferInvite, setCanOfferInvite] = React.useState(false);
   const [generatingInvite, setGeneratingInvite] = React.useState(false);
   const [memberMsg, setMemberMsg] = React.useState<{
@@ -105,7 +105,7 @@ export function TripDetailView({
       const res = await fetch(`/api/trips/${trip.id}/members`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: friendEmail }),
+        body: JSON.stringify({ username: friendUsername }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -113,7 +113,7 @@ export function TripDetailView({
         setCanOfferInvite(res.status === 404);
         return;
       }
-      setFriendEmail("");
+      setFriendUsername("");
       setMemberMsg({
         type: "success",
         text: `${json.friend.name} added to trip`,
@@ -746,7 +746,7 @@ export function TripDetailView({
                         )}
                       </p>
                       <p className="truncate text-xs text-slate-500">
-                        {m.email}
+                        {m.username && `@${m.username}`}
                       </p>
                     </div>
                   </div>
@@ -810,7 +810,7 @@ export function TripDetailView({
                   size="sm"
                   variant="secondary"
                   onClick={handleGenerateInvite}
-                  disabled={generatingInvite}
+                  loading={generatingInvite}
                 >
                   <Link2 className="h-3.5 w-3.5" />
                   Create an invite link for them
@@ -819,18 +819,20 @@ export function TripDetailView({
 
               <form onSubmit={handleAddMember} className="space-y-2.5">
                 <p className="text-xs text-slate-500">
-                  Add an existing Put Hisab friend by email:
+                  Add an existing Put Hisab friend by username:
                 </p>
                 <div className="flex gap-2">
                   <Input
-                    type="email"
                     required
-                    placeholder="friend@example.com"
-                    value={friendEmail}
-                    onChange={(e) => setFriendEmail(e.target.value)}
-                    aria-label="Friend's email address"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="friend_username"
+                    value={friendUsername}
+                    onChange={(e) => setFriendUsername(e.target.value)}
+                    aria-label="Friend's username"
                   />
-                  <Button type="submit" disabled={addingMember}>
+                  <Button type="submit" loading={addingMember}>
                     <UserPlus className="h-4 w-4" />
                     {addingMember ? "Adding…" : "Add"}
                   </Button>
@@ -845,7 +847,7 @@ export function TripDetailView({
                   type="button"
                   variant="outline"
                   onClick={handleGenerateInvite}
-                  disabled={generatingInvite}
+                  loading={generatingInvite}
                 >
                   <Link2 className="h-4 w-4" />
                   {generatingInvite ? "Generating…" : "Generate Invite Link"}
@@ -961,7 +963,7 @@ export function TripDetailView({
             type="button"
             variant="danger"
             onClick={executeConfirmedAction}
-            disabled={confirmBusy}
+            loading={confirmBusy}
           >
             {confirmBusy ? "Working..." : "Confirm"}
           </Button>

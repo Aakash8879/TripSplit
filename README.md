@@ -13,6 +13,10 @@ npx prisma migrate deploy   # apply migrations
 npm run dev
 ```
 
+## Accounts
+
+People sign in with a username and password; no email is needed. Sign-up shows a one-time recovery code, which is the only way to reset a forgotten password (`/forgot-password`). Signed-in users can create a new code from the key icon. Accounts created before usernames can still sign in with their email.
+
 ## Scripts
 
 | Command | Purpose |

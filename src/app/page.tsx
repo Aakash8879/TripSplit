@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { RootLoader } from "@/components/layout/page-skeletons";
 
 async function RootRedirect() {
   const user = await getCurrentUser();
@@ -12,13 +13,7 @@ async function RootRedirect() {
 
 export default function HomePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50">
-          <div className="h-8 w-8 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin" />
-        </div>
-      }
-    >
+    <Suspense fallback={<RootLoader />}>
       <RootRedirect />
     </Suspense>
   );

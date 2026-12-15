@@ -1,13 +1,8 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { verifyPassword, setSessionCookie } from "@/lib/auth";
+import { verifyPassword, setSessionCookie, userWhere } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-
-const loginSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address").toLowerCase(),
-  password: z.string().min(1, "Password is required"),
-});
+import { firstFieldErrors, loginSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   try {
@@ -22,54 +17,48 @@ export async function POST(request: Request) {
         }
       );
     }
-    const body = await request.json();
-    const parsed = loginSchema.safeParse(body);
-
+    const parsed = loginSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: "Validation failed",
-          details: parsed.error.flatten().fieldErrors,
+          error: "Enter your username and password",
+          fieldErrors: firstFieldErrors(parsed.error),
         },
         { status: 400 }
       );
     }
 
-    const { email, password } = parsed.data;
+    const { username, password } = parsed.data;
 
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: userWhere(username),
       select: {
         id: true,
         name: true,
-        email: true,
+        username: true,
         avatarUrl: true,
         passwordHash: true,
+        sessionVersion: true,
       },
     });
 
-    if (!user) {
+    if (!user || !(await verifyPassword(password, user.passwordHash))) {
       return NextResponse.json(
-        { error: "Invalid email or password" },
+        { error: "Incorrect username or password" },
         { status: 401 }
       );
     }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      return NextResponse.json(
-        { error: "Invalid email or password" },
-        { status: 401 }
-      );
-    }
-
-    await setSessionCookie({ userId: user.id, email: user.email });
+    await setSessionCookie({
+      userId: user.id,
+      sessionVersion: user.sessionVersion,
+    });
 
     return NextResponse.json({
       user: {
         id: user.id,
         name: user.name,
-        email: user.email,
+        username: user.username,
         avatarUrl: user.avatarUrl,
       },
     });

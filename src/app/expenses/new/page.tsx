@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { AuthenticatedShell, ShellSkeleton } from "@/components/layout/authenticated-shell";
+import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { NewExpenseSkeleton } from "@/components/layout/page-skeletons";
 import {
   ExpenseForm,
   type ExpenseFormTripOption,
@@ -84,7 +85,7 @@ export default function NewExpensePage({
   searchParams: Promise<{ tripId?: string }>;
 }) {
   return (
-    <AuthenticatedShell>
+    <AuthenticatedShell fallback={<NewExpenseSkeleton />}>
       {(user) => (
         <div className="max-w-3xl mx-auto space-y-6">
           <div>
@@ -95,7 +96,14 @@ export default function NewExpensePage({
               Record who paid and how the expense should be split.
             </p>
           </div>
-          <Suspense fallback={<ShellSkeleton />}>
+          <Suspense
+            fallback={
+              <div className="space-y-6" aria-busy="true">
+                <div className="h-56 rounded-xl border border-slate-200 bg-white animate-pulse" />
+                <div className="h-40 rounded-xl border border-slate-200 bg-white animate-pulse" />
+              </div>
+            }
+          >
             <NewExpenseContent userId={user.id} searchParams={searchParams} />
           </Suspense>
         </div>

@@ -50,7 +50,7 @@ export function TripsView({
   );
   const [budgetStr, setBudgetStr] = React.useState("");
   const [currency, setCurrency] = React.useState("INR");
-  const [emailsInput, setEmailsInput] = React.useState("");
+  const [friendsInput, setFriendsInput] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [archivingTripId, setArchivingTripId] = React.useState<string | null>(
@@ -79,7 +79,7 @@ export function TripsView({
       }
     }
 
-    const memberEmails = emailsInput
+    const memberUsernames = friendsInput
       .split(/[,\s]+/)
       .map((s) => s.trim())
       .filter(Boolean);
@@ -97,7 +97,7 @@ export function TripsView({
           endDate,
           budgetMinor,
           currency,
-          memberEmails,
+          memberUsernames,
         }),
       });
       const data = await res.json();
@@ -110,7 +110,7 @@ export function TripsView({
       setDestination("");
       setDescription("");
       setBudgetStr("");
-      setEmailsInput("");
+      setFriendsInput("");
       toast.success("Trip created");
       React.startTransition(() => {
         router.push(`/trips/${data.trip.id}`);
@@ -321,7 +321,7 @@ export function TripsView({
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={archivingTripId === trip.id}
+                          loading={archivingTripId === trip.id}
                           onClick={() =>
                             handleToggleArchive(trip.id, !trip.isArchived)
                           }
@@ -329,7 +329,7 @@ export function TripsView({
                             trip.isArchived ? "Reopen trip" : "Archive trip"
                           }
                         >
-                          {trip.isArchived ? (
+                          {archivingTripId === trip.id ? null : trip.isArchived ? (
                             <RotateCcw className="h-3.5 w-3.5" />
                           ) : (
                             <Archive className="h-3.5 w-3.5" />
@@ -443,13 +443,13 @@ export function TripsView({
 
           <div className="space-y-1.5">
             <Label htmlFor="trip-friends">
-              Friend emails (optional, comma-separated)
+              Friends&apos; usernames (optional, comma-separated)
             </Label>
             <Input
               id="trip-friends"
-              placeholder="rahul@example.com, priya@example.com"
-              value={emailsInput}
-              onChange={(e) => setEmailsInput(e.target.value)}
+              placeholder="rahul, priya_k"
+              value={friendsInput}
+              onChange={(e) => setFriendsInput(e.target.value)}
             />
             <p className="text-[11px] text-slate-400">
               You can also share a secure invite link from inside the trip.
@@ -475,7 +475,7 @@ export function TripsView({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" loading={submitting}>
               {submitting ? "Creating..." : "Create Trip"}
             </Button>
           </div>

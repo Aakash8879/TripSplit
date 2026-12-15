@@ -1,4 +1,5 @@
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { SettlementsSkeleton } from "@/components/layout/page-skeletons";
 import { getUserDashboardSummary } from "@/lib/services/trip-ledger";
 import { SettlementsView } from "@/components/settlements/settlements-view";
 
@@ -15,7 +16,7 @@ async function SettlementsContent({ userId }: { userId: string }) {
 
 export default function SettlementsPage() {
   return (
-    <AuthenticatedShell>
+    <AuthenticatedShell fallback={<SettlementsSkeleton />}>
       {(user) => <SettlementsContent userId={user.id} />}
     </AuthenticatedShell>
   );

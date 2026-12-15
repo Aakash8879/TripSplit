@@ -86,10 +86,10 @@ export async function POST(
 
     if (
       invitation.email &&
-      invitation.email.toLowerCase() !== user.email.toLowerCase()
+      invitation.email.toLowerCase() !== user.email?.toLowerCase()
     ) {
       return NextResponse.json(
-        { error: "This invitation was issued for a different email address" },
+        { error: "This invitation was issued for a different account" },
         { status: 403 }
       );
     }

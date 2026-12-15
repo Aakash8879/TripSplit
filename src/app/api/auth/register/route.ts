@@ -1,17 +1,10 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, setSessionCookie } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-
-const registerSchema = z.object({
-  name: z.string().trim().min(2, "Name must be at least 2 characters").max(60),
-  email: z.string().trim().email("Enter a valid email address").toLowerCase(),
-  password: z
-    .string()
-    .min(6, "Password must be at least 6 characters")
-    .max(100),
-});
+import { generateRecoveryCode, hashRecoveryCode } from "@/lib/recovery-code";
+import { firstFieldErrors, registerSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   try {
@@ -26,53 +19,56 @@ export async function POST(request: Request) {
         }
       );
     }
-    const body = await request.json();
-    const parsed = registerSchema.safeParse(body);
-
+    const parsed = registerSchema.safeParse(
+      await request.json().catch(() => null)
+    );
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: "Validation failed",
-          details: parsed.error.flatten().fieldErrors,
+          error: "Please fix the highlighted fields",
+          fieldErrors: firstFieldErrors(parsed.error),
         },
         { status: 400 }
       );
     }
 
-    const { name, email, password } = parsed.data;
-
-    const existing = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true },
-    });
-
-    if (existing) {
-      return NextResponse.json(
-        { error: "An account with this email already exists" },
-        { status: 409 }
-      );
-    }
-
-    const passwordHash = await hashPassword(password);
+    const { name, username, password } = parsed.data;
+    const recoveryCode = generateRecoveryCode();
 
     const user = await prisma.user.create({
       data: {
         name,
-        email,
-        passwordHash,
+        username,
+        passwordHash: await hashPassword(password),
+        recoveryCodeHash: hashRecoveryCode(recoveryCode),
       },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        avatarUrl: true,
-      },
+      select: { id: true, name: true, username: true, sessionVersion: true },
     });
 
-    await setSessionCookie({ userId: user.id, email: user.email });
+    await setSessionCookie({
+      userId: user.id,
+      sessionVersion: user.sessionVersion,
+    });
 
-    return NextResponse.json({ user }, { status: 201 });
+    // The plain recovery code is only ever returned here; we store its hash.
+    return NextResponse.json(
+      {
+        user: { id: user.id, name: user.name, username: user.username },
+        recoveryCode,
+      },
+      { status: 201 }
+    );
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const message = "That username is already taken";
+      return NextResponse.json(
+        { error: message, fieldErrors: { username: message } },
+        { status: 409 }
+      );
+    }
     console.error("Register error:", error);
     return NextResponse.json(
       { error: "Unable to create account" },

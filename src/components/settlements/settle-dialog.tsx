@@ -180,7 +180,7 @@ function SettleDialogInner({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" loading={submitting}>
             <CheckCircle2 className="h-4 w-4" />
             {submitting ? "Recording..." : "Mark as Paid"}
           </Button>

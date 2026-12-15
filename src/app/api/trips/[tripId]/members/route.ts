@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
+import { usernameSchema } from "@/lib/validation";
 
 const addMemberSchema = z.object({
-  email: z.string().trim().email("Enter a valid friend email").toLowerCase(),
+  username: usernameSchema,
 });
 
 const updateMemberSchema = z.object({
@@ -25,21 +26,21 @@ export async function POST(
     const parsed = addMemberSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid email" },
+        { error: parsed.error.issues[0]?.message || "Invalid username" },
         { status: 400 }
       );
     }
 
     const friend = await prisma.user.findUnique({
-      where: { email: parsed.data.email },
-      select: { id: true, name: true, email: true, avatarUrl: true },
+      where: { username: parsed.data.username },
+      select: { id: true, name: true, username: true, avatarUrl: true },
     });
 
     if (!friend) {
       return NextResponse.json(
         {
           error:
-            "No user found with that email. Share an invite link so they can sign up and join!",
+            "No user found with that username. Share an invite link so they can sign up and join!",
         },
         { status: 404 }
       );

@@ -766,7 +766,7 @@ export function ExpenseForm({
             Cancel
           </Button>
         )}
-        <Button type="submit" size="lg" disabled={submitting}>
+        <Button type="submit" size="lg" loading={submitting}>
           {submitting
             ? "Saving..."
             : isEditing

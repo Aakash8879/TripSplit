@@ -67,7 +67,7 @@ describe("finance invariants (randomised)", () => {
       const count = int(r, 2, 8);
       const ids = Array.from({ length: count }, (_, i) => `u${i}`);
       const members = ids.map((id) => ({
-        userId: id, name: id, email: `${id}@x`, avatarUrl: null, status: "ACTIVE" as const,
+        userId: id, name: id, username: `${id}@x`, avatarUrl: null, status: "ACTIVE" as const,
       }));
 
       const expenses = Array.from({ length: int(r, 1, 12) }, (_, k) => {

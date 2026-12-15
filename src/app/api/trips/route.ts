@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/auth";
 import { getUserDashboardSummary } from "@/lib/services/trip-ledger";
+import { usernameSchema } from "@/lib/validation";
 
 const createTripSchema = z.object({
   name: z.string().trim().min(2, "Trip name is required").max(80),
@@ -12,7 +13,7 @@ const createTripSchema = z.object({
   endDate: z.string().min(1, "End date is required"),
   budgetMinor: z.number().int().positive().nullable().optional(),
   currency: z.string().trim().min(3).max(3).default("INR"),
-  memberEmails: z.array(z.string().trim().email().toLowerCase()).optional(),
+  memberUsernames: z.array(usernameSchema).max(50).optional(),
 });
 
 export async function GET() {
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: "Validation failed",
+          error: parsed.error.issues[0]?.message ?? "Validation failed",
           details: parsed.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       endDate,
       budgetMinor,
       currency,
-      memberEmails = [],
+      memberUsernames = [],
     } = parsed.data;
 
     const start = new Date(startDate);
@@ -71,16 +72,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const uniqueEmails = Array.from(
-      new Set(memberEmails.filter((e) => e !== user.email.toLowerCase()))
+    const friendUsernames = Array.from(
+      new Set(memberUsernames.filter((u) => u !== user.username))
     );
 
-    const existingFriends = uniqueEmails.length
+    const existingFriends = friendUsernames.length
       ? await prisma.user.findMany({
-          where: { email: { in: uniqueEmails } },
-          select: { id: true, email: true, name: true },
+          where: { username: { in: friendUsernames } },
+          select: { id: true, username: true },
         })
       : [];
+    const found = new Set(existingFriends.map((f) => f.username));
+    const missing = friendUsernames.filter((u) => !found.has(u));
+    if (missing.length > 0) {
+      return NextResponse.json(
+        {
+          error: `No user found for ${missing.map((u) => `@${u}`).join(", ")}. Check the spelling, or leave them out and share an invite link later.`,
+        },
+        { status: 400 }
+      );
+    }
 
     const trip = await prisma.$transaction(async (tx) => {
       const created = await tx.trip.create({
