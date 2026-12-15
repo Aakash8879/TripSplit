@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   MapPin,
   Plus,
@@ -13,16 +14,6 @@ import {
   Receipt,
   CheckCircle2,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Cell,
-} from "recharts";
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,14 +32,16 @@ import {
 } from "@/lib/utils";
 import type { UserDashboardSummary } from "@/lib/services/trip-ledger";
 
-const CHART_COLORS = [
-  "#4f46e5",
-  "#6366f1",
-  "#818cf8",
-  "#10b981",
-  "#f59e0b",
-  "#ec4899",
-];
+const CategorySpendChart = dynamic(
+  () =>
+    import("./category-spend-chart").then((mod) => mod.CategorySpendChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-52 w-full rounded-lg bg-slate-100/80 animate-pulse" />
+    ),
+  }
+);
 
 export function DashboardView({
   userName,
@@ -97,11 +90,7 @@ export function DashboardView({
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
-        >
+        <div className="animate-fade-up">
           <Card>
             <CardContent className="pt-5">
               <div className="flex items-center justify-between">
@@ -116,13 +105,9 @@ export function DashboardView({
               </p>
             </CardContent>
           </Card>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: 0.04 }}
-        >
+        <div className="animate-fade-up" style={{ animationDelay: "35ms" }}>
           <Card>
             <CardContent className="pt-5">
               <div className="flex items-center justify-between">
@@ -142,13 +127,9 @@ export function DashboardView({
               </p>
             </CardContent>
           </Card>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: 0.08 }}
-        >
+        <div className="animate-fade-up" style={{ animationDelay: "70ms" }}>
           <Card>
             <CardContent className="pt-5">
               <div className="flex items-center justify-between">
@@ -165,13 +146,9 @@ export function DashboardView({
               </p>
             </CardContent>
           </Card>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, delay: 0.12 }}
-        >
+        <div className="animate-fade-up" style={{ animationDelay: "105ms" }}>
           <Card>
             <CardContent className="pt-5">
               <div className="flex items-center justify-between">
@@ -188,7 +165,7 @@ export function DashboardView({
               </p>
             </CardContent>
           </Card>
-        </motion.div>
+        </div>
       </div>
 
       {/* Main Content Grid */}
@@ -203,42 +180,7 @@ export function DashboardView({
                 <span className="text-xs text-slate-400">{primaryCurrency}</span>
               </CardHeader>
               <CardContent>
-                <div className="h-52 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={categoryChartData}
-                      margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-                    >
-                      <XAxis
-                        dataKey="name"
-                        tick={{ fontSize: 11, fill: "#64748b" }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fontSize: 11, fill: "#64748b" }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <Tooltip
-                        cursor={{ fill: "#f1f5f9" }}
-                        contentStyle={{
-                          borderRadius: "10px",
-                          border: "1px solid #e2e8f0",
-                          fontSize: "12px",
-                        }}
-                      />
-                      <Bar dataKey="amount" maxBarSize={56} radius={[6, 6, 0, 0]}>
-                        {categoryChartData.map((_, idx) => (
-                          <Cell
-                            key={idx}
-                            fill={CHART_COLORS[idx % CHART_COLORS.length]}
-                          />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                <CategorySpendChart data={categoryChartData} />
               </CardContent>
             </Card>
           )}

@@ -11,7 +11,6 @@ import {
   RotateCcw,
   ArrowRight,
 } from "lucide-react";
-import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,6 +53,9 @@ export function TripsView({
   const [emailsInput, setEmailsInput] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [archivingTripId, setArchivingTripId] = React.useState<string | null>(
+    null
+  );
 
   const filteredTrips = trips.filter((t) =>
     tab === "active" ? !t.isArchived : t.isArchived
@@ -110,8 +112,10 @@ export function TripsView({
       setBudgetStr("");
       setEmailsInput("");
       toast.success("Trip created");
-      router.push(`/trips/${data.trip.id}`);
-      router.refresh();
+      React.startTransition(() => {
+        router.push(`/trips/${data.trip.id}`);
+        router.refresh();
+      });
     } catch {
       setError("Network error while creating trip");
     } finally {
@@ -120,17 +124,27 @@ export function TripsView({
   }
 
   async function handleToggleArchive(tripId: string, archive: boolean) {
-    const res = await fetch(`/api/trips/${tripId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isArchived: archive }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(data.error || "Could not update the trip. Please try again.");
-      return;
+    setArchivingTripId(tripId);
+    try {
+      const res = await fetch(`/api/trips/${tripId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isArchived: archive }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(
+          data.error || "Could not update the trip. Please try again."
+        );
+        return;
+      }
+      toast.success(archive ? "Trip archived" : "Trip reopened");
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } finally {
+      setArchivingTripId(null);
     }
-    router.refresh();
   }
 
   return (
@@ -199,11 +213,10 @@ export function TripsView({
                 : null;
 
             return (
-              <motion.div
+              <div
                 key={trip.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, delay: idx * 0.04 }}
+                className="animate-fade-up"
+                style={{ animationDelay: `${Math.min(idx, 6) * 30}ms` }}
               >
                 <Card className="hover:border-slate-300 transition-colors h-full flex flex-col">
                   <CardContent className="pt-5 flex-1 flex flex-col justify-between space-y-4">
@@ -308,6 +321,7 @@ export function TripsView({
                         <Button
                           variant="ghost"
                           size="sm"
+                          disabled={archivingTripId === trip.id}
                           onClick={() =>
                             handleToggleArchive(trip.id, !trip.isArchived)
                           }
@@ -332,7 +346,7 @@ export function TripsView({
                     </div>
                   </CardContent>
                 </Card>
-              </motion.div>
+              </div>
             );
           })}
         </div>

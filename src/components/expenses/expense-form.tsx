@@ -339,8 +339,10 @@ export function ExpenseForm({
       if (onSuccess) {
         onSuccess(tripId);
       } else {
-        router.push(`/trips/${tripId}`);
-        router.refresh();
+        React.startTransition(() => {
+          router.push(`/trips/${tripId}`);
+          router.refresh();
+        });
       }
     } catch {
       setError("Network error while saving expense");

@@ -118,7 +118,9 @@ export function TripDetailView({
         type: "success",
         text: `${json.friend.name} added to trip`,
       });
-      router.refresh();
+      React.startTransition(() => {
+        router.refresh();
+      });
     } catch {
       setMemberMsg({ type: "error", text: "Network error" });
     } finally {
@@ -216,7 +218,9 @@ export function TripDetailView({
         toast.success("Settlement reversed");
       }
       setConfirmAction(null);
-      router.refresh();
+      React.startTransition(() => {
+        router.refresh();
+      });
     } finally {
       setConfirmBusy(false);
     }
@@ -239,7 +243,9 @@ export function TripDetailView({
     toast.success(
       nextStatus === "ACTIVE" ? "Member reactivated" : "Member deactivated"
     );
-    router.refresh();
+    React.startTransition(() => {
+      router.refresh();
+    });
   }
 
   const budgetPct =
@@ -921,7 +927,9 @@ export function TripDetailView({
             initialExpense={editingExpense}
             onSuccess={() => {
               setEditingExpense(null);
-              router.refresh();
+              React.startTransition(() => {
+                router.refresh();
+              });
             }}
             onCancel={() => setEditingExpense(null)}
           />

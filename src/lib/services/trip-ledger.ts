@@ -72,7 +72,8 @@ export interface TripWithLedger {
 }
 
 export async function getTripWithLedger(
-  tripId: string
+  tripId: string,
+  requireActiveMemberUserId?: string
 ): Promise<TripWithLedger | null> {
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
@@ -125,6 +126,15 @@ export async function getTripWithLedger(
   });
 
   if (!trip) return null;
+
+  if (
+    requireActiveMemberUserId &&
+    !trip.members.some(
+      (m) => m.userId === requireActiveMemberUserId && m.status === "ACTIVE"
+    )
+  ) {
+    return null;
+  }
 
   const ledger = calculateTripLedger(
     trip.members.map((m) => ({
@@ -237,6 +247,19 @@ export interface UserDashboardSummary {
     tripName: string;
     currency: string;
   }>;
+  recentSettlements: Array<{
+    id: string;
+    tripId: string;
+    tripName: string;
+    amountMinor: number;
+    currency: string;
+    status: string;
+    note: string | null;
+    settledAt: Date;
+    canReverse: boolean;
+    fromUser: { id: string; name: string; avatarUrl: string | null };
+    toUser: { id: string; name: string; avatarUrl: string | null };
+  }>;
 }
 
 export async function getUserDashboardSummary(
@@ -260,11 +283,7 @@ export async function getUserDashboardSummary(
           expenses: {
             where: { isDeleted: false },
             include: {
-              payers: {
-                include: {
-                  user: { select: { id: true, name: true, avatarUrl: true } },
-                },
-              },
+              payers: true,
               splits: true,
             },
             orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
@@ -289,6 +308,7 @@ export async function getUserDashboardSummary(
   const allRecentExpenses: UserDashboardSummary["recentExpenses"] = [];
   const outstandingTransfers: UserDashboardSummary["outstandingTransfers"] = [];
   const perFriendNet: UserDashboardSummary["perFriendNet"] = [];
+  const allSettlements: UserDashboardSummary["recentSettlements"] = [];
 
   for (const m of memberships) {
     const trip = m.trip;
@@ -403,7 +423,34 @@ export async function getUserDashboardSummary(
         currency: exp.currency,
         category: exp.category,
         expenseDate: exp.expenseDate,
-        paidByNames: exp.payers.map((p) => p.user.name),
+        paidByNames: exp.payers.map(
+          (p) => userLookup.get(p.userId)?.name ?? "Friend"
+        ),
+      });
+    }
+
+    const isOwner = m.role === "OWNER";
+    for (const s of trip.settlements) {
+      allSettlements.push({
+        id: s.id,
+        tripId: trip.id,
+        tripName: trip.name,
+        amountMinor: s.amountMinor,
+        currency: s.currency,
+        status: s.status,
+        note: s.note,
+        settledAt: s.settledAt,
+        canReverse: isOwner,
+        fromUser: userLookup.get(s.fromUserId) ?? {
+          id: s.fromUserId,
+          name: "Former Member",
+          avatarUrl: null,
+        },
+        toUser: userLookup.get(s.toUserId) ?? {
+          id: s.toUserId,
+          name: "Former Member",
+          avatarUrl: null,
+        },
       });
     }
 
@@ -435,6 +482,11 @@ export async function getUserDashboardSummary(
       new Date(b.expenseDate).getTime() - new Date(a.expenseDate).getTime()
   );
 
+  allSettlements.sort(
+    (a, b) =>
+      new Date(b.settledAt).getTime() - new Date(a.settledAt).getTime()
+  );
+
   const categoryBreakdown = Array.from(categoryTotals.entries())
     .map(([category, amountMinor]) => ({ category, amountMinor }))
     .sort((a, b) => b.amountMinor - a.amountMinor);
@@ -462,5 +514,6 @@ export async function getUserDashboardSummary(
     categoryBreakdown,
     tripSpendBreakdown,
     perFriendNet,
+    recentSettlements: allSettlements.slice(0, 40),
   };
 }

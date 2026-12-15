@@ -4,10 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, Undo2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
+import { Dialog } from "@/components/ui/dialog";
 import {
   SettleDialog,
   type SettleDialogTarget,
@@ -40,18 +42,35 @@ export function SettlementsView({
   const router = useRouter();
   const [settleTarget, setSettleTarget] =
     React.useState<SettleDialogTarget | null>(null);
+  const [reverseTarget, setReverseTarget] = React.useState<{
+    tripId: string;
+    settlementId: string;
+  } | null>(null);
+  const [reversing, setReversing] = React.useState(false);
 
-  async function handleReverse(tripId: string, settlementId: string) {
-    if (!confirm("Reverse this settlement? Balances will be updated.")) return;
-    const res = await fetch(`/api/trips/${tripId}/settlements/${settlementId}`, {
-      method: "PATCH",
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(data.error || "Could not reverse the settlement. Please try again.");
-      return;
+  async function confirmReverse() {
+    if (!reverseTarget) return;
+    setReversing(true);
+    try {
+      const res = await fetch(
+        `/api/trips/${reverseTarget.tripId}/settlements/${reverseTarget.settlementId}`,
+        { method: "PATCH" }
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(
+          data.error || "Could not reverse the settlement. Please try again."
+        );
+        return;
+      }
+      toast.success("Settlement reversed");
+      setReverseTarget(null);
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } finally {
+      setReversing(false);
     }
-    router.refresh();
   }
 
   return (
@@ -188,7 +207,9 @@ export function SettlementsView({
                       variant="ghost"
                       size="sm"
                       title="Reverse settlement"
-                      onClick={() => handleReverse(s.tripId, s.id)}
+                      onClick={() =>
+                        setReverseTarget({ tripId: s.tripId, settlementId: s.id })
+                      }
                     >
                       <Undo2 className="h-3.5 w-3.5" />
                     </Button>
@@ -204,6 +225,34 @@ export function SettlementsView({
         target={settleTarget}
         onClose={() => setSettleTarget(null)}
       />
+
+      <Dialog
+        open={reverseTarget !== null}
+        onClose={() => {
+          if (!reversing) setReverseTarget(null);
+        }}
+        title="Reverse Settlement"
+        description="This will mark the settlement as reversed and restore the trip balances."
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={reversing}
+            onClick={() => setReverseTarget(null)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={reversing}
+            onClick={confirmReverse}
+          >
+            {reversing ? "Reversing..." : "Reverse Settlement"}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

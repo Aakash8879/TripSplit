@@ -80,7 +80,9 @@ function SettleDialogInner({
       toast.success("Settlement recorded");
       onClose();
       onSuccess?.();
-      router.refresh();
+      React.startTransition(() => {
+        router.refresh();
+      });
     } catch {
       setError("Network error while recording settlement");
     } finally {
