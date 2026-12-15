@@ -26,7 +26,7 @@ export function TripMilestone({
         <h3 className="text-2xl font-extrabold leading-tight tracking-tight">
           <Link
             href={`/trips/${trip.id}`}
-            className="line-clamp-2 break-words after:absolute after:inset-0 focus:outline-none"
+            className="-mt-1.5 line-clamp-2 break-words pt-1.5 after:absolute after:inset-0 focus:outline-none"
           >
             {trip.name}
           </Link>

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Archive, Plus, RotateCcw } from "lucide-react";
+import { Archive, FileDown, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { TripMilestone } from "@/components/trips/trip-milestone";
+import { usePdfDownload } from "@/components/trips/use-pdf-download";
 import { majorToMinor } from "@/lib/utils";
 import type { UserDashboardSummary } from "@/lib/services/trip-ledger";
 
@@ -45,6 +46,8 @@ export function TripsView({
   const [archivingTripId, setArchivingTripId] = React.useState<string | null>(
     null,
   );
+
+  const { pending: exportingTripId, download } = usePdfDownload();
 
   const filteredTrips = trips.filter((t) =>
     tab === "active" ? !t.isArchived : t.isArchived,
@@ -189,26 +192,40 @@ export function TripsView({
                   key={trip.id}
                   trip={trip}
                   action={
-                    trip.isOwner && (
+                    <div className="-mr-2 flex">
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="-mr-2"
-                        loading={archivingTripId === trip.id}
-                        onClick={() =>
-                          handleToggleArchive(trip.id, !trip.isArchived)
-                        }
-                        aria-label={`${trip.isArchived ? "Reopen" : "Archive"} ${trip.name}`}
+                        loading={exportingTripId === trip.id}
+                        disabled={exportingTripId !== null}
+                        onClick={() => download(trip.id, trip.id)}
+                        aria-label={`Download PDF of ${trip.name}`}
                       >
-                        {archivingTripId ===
-                        trip.id ? null : trip.isArchived ? (
-                          <RotateCcw className="h-4 w-4" />
-                        ) : (
-                          <Archive className="h-4 w-4" />
+                        {exportingTripId !== trip.id && (
+                          <FileDown className="h-4 w-4" />
                         )}
-                        {trip.isArchived ? "Reopen" : "Archive"}
+                        PDF
                       </Button>
-                    )
+                      {trip.isOwner && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={archivingTripId === trip.id}
+                          onClick={() =>
+                            handleToggleArchive(trip.id, !trip.isArchived)
+                          }
+                          aria-label={`${trip.isArchived ? "Reopen" : "Archive"} ${trip.name}`}
+                        >
+                          {archivingTripId ===
+                          trip.id ? null : trip.isArchived ? (
+                            <RotateCcw className="h-4 w-4" />
+                          ) : (
+                            <Archive className="h-4 w-4" />
+                          )}
+                          {trip.isArchived ? "Reopen" : "Archive"}
+                        </Button>
+                      )}
+                    </div>
                   }
                 />
               ))}

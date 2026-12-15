@@ -73,7 +73,8 @@ export function getInitials(name: string): string {
     .trim()
     .split(/\s+/)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
+    // By character, so an emoji is not cut in half
+    .map((part) => Array.from(part)[0]?.toUpperCase() ?? "")
     .join("");
 }
 

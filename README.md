@@ -23,6 +23,10 @@ The interface borrows from Indian highways: green signboards carry balances, yel
 
 The trip film (`src/components/trip-film`) is a [Remotion](https://remotion.dev) composition built from the trip's own expenses. It only downloads when someone opens it. Remotion is free for individuals and companies of up to 3 people; larger companies need a [licence](https://remotion.dev/license).
 
+## PDF export
+
+Every trip has a PDF, from its card or its page. The trip page also exports a statement between any two people: what each paid for the other, payments made, and what is left. Both come from `GET /api/trips/[tripId]/pdf`, built with [react-pdf](https://react-pdf.org) from `src/components/pdf`. Fonts in `src/assets/pdf-fonts` cover Latin and eight Indian scripts; emoji are left out.
+
 ## Scripts
 
 | Command | Purpose |
@@ -30,7 +34,7 @@ The trip film (`src/components/trip-film`) is a [Remotion](https://remotion.dev)
 | `npm run dev` | Start the dev server |
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run lint` | ESLint |
-| `npx vitest run` | Unit tests (finance engine, validation, rate limiter, trip film and summary) |
+| `npx vitest run` | Unit tests (finance engine, validation, rate limiter, trip film and summary, two-person statement) |
 | `npm run db:migrate:deploy` | Apply Prisma migrations |
 
 Money is stored as integer minor units (paise/cents); splits are computed in `src/lib/finance/engine.ts`.

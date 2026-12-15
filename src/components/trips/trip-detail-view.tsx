@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   Clapperboard,
+  FileDown,
   Link2,
   Plus,
   Share2,
@@ -25,6 +26,7 @@ import { TransferRow } from "@/components/settlements/transfer-row";
 import { TripFilmDialog } from "@/components/trip-film/trip-film-dialog";
 import { BalanceChart } from "@/components/trips/balance-chart";
 import { ExpenseRoad } from "@/components/trips/expense-road";
+import { ExportDialog } from "@/components/trips/export-dialog";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,6 +63,7 @@ export function TripDetailView({
   const [activeTab, setActiveTab] = React.useState<TabKey>("expenses");
 
   const [filmOpen, setFilmOpen] = React.useState(false);
+  const [exportOpen, setExportOpen] = React.useState(false);
 
   // Edit expense modal
   const [editingExpense, setEditingExpense] =
@@ -314,6 +317,14 @@ export function TripDetailView({
                 Watch trip film
               </Button>
             )}
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => setExportOpen(true)}
+            >
+              <FileDown className="h-5 w-5" aria-hidden="true" />
+              Export PDF
+            </Button>
             {!trip.isArchived && (
               <Button asChild size="lg">
                 <Link href={`/expenses/new?tripId=${trip.id}`}>
@@ -713,6 +724,14 @@ export function TripDetailView({
           onClose={() => setFilmOpen(false)}
         />
       )}
+
+      <ExportDialog
+        tripId={trip.id}
+        people={ledger.balances}
+        currentUserId={currentUserId}
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+      />
 
       {/* Edit Expense Dialog */}
       <Dialog
