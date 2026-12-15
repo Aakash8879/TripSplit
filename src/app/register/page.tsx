@@ -54,7 +54,7 @@ function RegisterForm() {
             <Compass className="h-5 w-5" />
           </div>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
-            Join TripSplit
+            Join Put Hisab
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             Create your account to split trip expenses with friends

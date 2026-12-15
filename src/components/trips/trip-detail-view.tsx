@@ -813,7 +813,7 @@ export function TripDetailView({
 
               <form onSubmit={handleAddMember} className="space-y-2.5">
                 <p className="text-xs text-slate-500">
-                  Add an existing TripSplit friend by email:
+                  Add an existing Put Hisab friend by email:
                 </p>
                 <div className="flex gap-2">
                   <Input

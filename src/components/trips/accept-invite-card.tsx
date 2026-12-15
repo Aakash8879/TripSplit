@@ -63,7 +63,7 @@ export function AcceptInviteCard({
               {tripName}
             </h1>
             <p className="mt-1 text-xs text-slate-500">
-              {invitedBy} invited you to join this trip on TripSplit
+              {invitedBy} invited you to join this trip on Put Hisab
             </p>
           </div>
 

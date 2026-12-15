@@ -56,7 +56,7 @@ export function AppShell({
           </div>
           <div className="flex flex-col">
             <span className="text-sm font-semibold tracking-tight text-slate-900">
-              TripSplit
+              Put Hisab
             </span>
             <span className="text-[11px] text-slate-400 leading-none">
               Group Ledger
@@ -126,7 +126,7 @@ export function AppShell({
             <Compass className="h-4 w-4" />
           </div>
           <span className="text-sm font-semibold tracking-tight text-slate-900">
-            TripSplit
+            Put Hisab
           </span>
         </Link>
         <div className="flex items-center gap-2">

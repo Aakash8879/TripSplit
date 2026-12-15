@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TripSplit — Group Expense Splitting",
+  title: "Put Hisab — Group Expense Splitting",
   description:
     "Private group expense-splitting and settlement ledger for friends on trips.",
 };
