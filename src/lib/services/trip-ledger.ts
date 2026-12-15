@@ -1,0 +1,466 @@
+import { prisma } from "@/lib/prisma";
+import {
+  calculateTripLedger,
+  type TripLedgerResult,
+  type MemberBalance,
+  type SuggestedTransfer,
+} from "@/lib/finance/engine";
+
+export interface TripWithLedger {
+  trip: {
+    id: string;
+    name: string;
+    destination: string;
+    description: string | null;
+    startDate: Date;
+    endDate: Date;
+    budgetMinor: number | null;
+    currency: string;
+    isArchived: boolean;
+    createdById: string;
+    createdAt: Date;
+  };
+  ledger: TripLedgerResult;
+  expenses: Array<{
+    id: string;
+    title: string;
+    description: string | null;
+    amountMinor: number;
+    currency: string;
+    category: string;
+    splitMethod: string;
+    expenseDate: Date;
+    receiptUrl: string | null;
+    createdAt: Date;
+    createdBy: { id: string; name: string };
+    payers: Array<{
+      userId: string;
+      amountPaidMinor: number;
+      user: { id: string; name: string; avatarUrl: string | null };
+    }>;
+    participants: Array<{
+      userId: string;
+      user: { id: string; name: string; avatarUrl: string | null };
+    }>;
+    splits: Array<{
+      userId: string;
+      amountOwedMinor: number;
+      percentageBps: number | null;
+      user: { id: string; name: string; avatarUrl: string | null };
+    }>;
+  }>;
+  settlements: Array<{
+    id: string;
+    fromUserId: string;
+    toUserId: string;
+    amountMinor: number;
+    currency: string;
+    status: string;
+    note: string | null;
+    settledAt: Date;
+    fromUser: { id: string; name: string; avatarUrl: string | null };
+    toUser: { id: string; name: string; avatarUrl: string | null };
+  }>;
+  activityLogs: Array<{
+    id: string;
+    action: string;
+    entityType: string;
+    summary: string;
+    createdAt: Date;
+    actor: { id: string; name: string };
+  }>;
+}
+
+export async function getTripWithLedger(
+  tripId: string
+): Promise<TripWithLedger | null> {
+  const trip = await prisma.trip.findUnique({
+    where: { id: tripId },
+    include: {
+      members: {
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, avatarUrl: true },
+          },
+        },
+        orderBy: { joinedAt: "asc" },
+      },
+      expenses: {
+        where: { isDeleted: false },
+        include: {
+          createdBy: { select: { id: true, name: true } },
+          payers: {
+            include: {
+              user: { select: { id: true, name: true, avatarUrl: true } },
+            },
+          },
+          participants: {
+            include: {
+              user: { select: { id: true, name: true, avatarUrl: true } },
+            },
+          },
+          splits: {
+            include: {
+              user: { select: { id: true, name: true, avatarUrl: true } },
+            },
+          },
+        },
+        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
+      },
+      settlements: {
+        include: {
+          fromUser: { select: { id: true, name: true, avatarUrl: true } },
+          toUser: { select: { id: true, name: true, avatarUrl: true } },
+        },
+        orderBy: { settledAt: "desc" },
+      },
+      activityLogs: {
+        include: {
+          actor: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+      },
+    },
+  });
+
+  if (!trip) return null;
+
+  const ledger = calculateTripLedger(
+    trip.members.map((m) => ({
+      userId: m.userId,
+      name: m.user.name,
+      email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
+      status: m.status,
+    })),
+    trip.expenses.map((e) => ({
+      id: e.id,
+      amountMinor: e.amountMinor,
+      isDeleted: e.isDeleted,
+      payers: e.payers.map((p) => ({
+        userId: p.userId,
+        amountPaidMinor: p.amountPaidMinor,
+      })),
+      splits: e.splits.map((s) => ({
+        userId: s.userId,
+        amountOwedMinor: s.amountOwedMinor,
+      })),
+    })),
+    trip.settlements.map((s) => ({
+      id: s.id,
+      fromUserId: s.fromUserId,
+      toUserId: s.toUserId,
+      amountMinor: s.amountMinor,
+      status: s.status,
+    }))
+  );
+
+  return {
+    trip: {
+      id: trip.id,
+      name: trip.name,
+      destination: trip.destination,
+      description: trip.description,
+      startDate: trip.startDate,
+      endDate: trip.endDate,
+      budgetMinor: trip.budgetMinor,
+      currency: trip.currency,
+      isArchived: trip.isArchived,
+      createdById: trip.createdById,
+      createdAt: trip.createdAt,
+    },
+    ledger,
+    expenses: trip.expenses,
+    settlements: trip.settlements,
+    activityLogs: trip.activityLogs,
+  };
+}
+
+export interface UserDashboardSummary {
+  totalTrips: number;
+  activeTripsCount: number;
+  totalExpensesAcrossTripsMinor: number;
+  totalIPaidMinor: number;
+  myActualShareMinor: number;
+  amountIOweMinor: number;
+  amountOwedToMeMinor: number;
+  myNetBalanceMinor: number;
+  trips: Array<{
+    id: string;
+    name: string;
+    destination: string;
+    startDate: Date;
+    endDate: Date;
+    budgetMinor: number | null;
+    currency: string;
+    isArchived: boolean;
+    isOwner: boolean;
+    memberCount: number;
+    totalExpenditureMinor: number;
+    myNetBalanceMinor: number;
+    members: Array<{ id: string; name: string; avatarUrl: string | null }>;
+  }>;
+  recentExpenses: Array<{
+    id: string;
+    tripId: string;
+    tripName: string;
+    title: string;
+    amountMinor: number;
+    currency: string;
+    category: string;
+    expenseDate: Date;
+    paidByNames: string[];
+  }>;
+  outstandingTransfers: Array<{
+    tripId: string;
+    tripName: string;
+    currency: string;
+    transfer: SuggestedTransfer;
+    fromUser: { id: string; name: string; avatarUrl: string | null };
+    toUser: { id: string; name: string; avatarUrl: string | null };
+  }>;
+  categoryBreakdown: Array<{
+    category: string;
+    amountMinor: number;
+  }>;
+  tripSpendBreakdown: Array<{
+    name: string;
+    amountMinor: number;
+  }>;
+  perFriendNet: Array<{
+    userId: string;
+    name: string;
+    avatarUrl: string | null;
+    netMinor: number;
+    tripId: string;
+    tripName: string;
+    currency: string;
+  }>;
+}
+
+export async function getUserDashboardSummary(
+  userId: string
+): Promise<UserDashboardSummary> {
+  const memberships = await prisma.tripMember.findMany({
+    where: {
+      userId,
+      status: "ACTIVE",
+    },
+    include: {
+      trip: {
+        include: {
+          members: {
+            include: {
+              user: {
+                select: { id: true, name: true, email: true, avatarUrl: true },
+              },
+            },
+          },
+          expenses: {
+            where: { isDeleted: false },
+            include: {
+              payers: {
+                include: {
+                  user: { select: { id: true, name: true, avatarUrl: true } },
+                },
+              },
+              splits: true,
+            },
+            orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
+          },
+          settlements: true,
+        },
+      },
+    },
+    orderBy: {
+      trip: { startDate: "desc" },
+    },
+  });
+
+  let totalExpensesAcrossTripsMinor = 0;
+  let totalIPaidMinor = 0;
+  let myActualShareMinor = 0;
+  let amountIOweMinor = 0;
+  let amountOwedToMeMinor = 0;
+
+  const categoryTotals = new Map<string, number>();
+  const tripSummaries: UserDashboardSummary["trips"] = [];
+  const allRecentExpenses: UserDashboardSummary["recentExpenses"] = [];
+  const outstandingTransfers: UserDashboardSummary["outstandingTransfers"] = [];
+  const perFriendNet: UserDashboardSummary["perFriendNet"] = [];
+
+  for (const m of memberships) {
+    const trip = m.trip;
+    const ledger = calculateTripLedger(
+      trip.members.map((tm) => ({
+        userId: tm.userId,
+        name: tm.user.name,
+        email: tm.user.email,
+        avatarUrl: tm.user.avatarUrl,
+        status: tm.status,
+      })),
+      trip.expenses.map((e) => ({
+        id: e.id,
+        amountMinor: e.amountMinor,
+        isDeleted: e.isDeleted,
+        payers: e.payers.map((p) => ({
+          userId: p.userId,
+          amountPaidMinor: p.amountPaidMinor,
+        })),
+        splits: e.splits.map((s) => ({
+          userId: s.userId,
+          amountOwedMinor: s.amountOwedMinor,
+        })),
+      })),
+      trip.settlements.map((s) => ({
+        id: s.id,
+        fromUserId: s.fromUserId,
+        toUserId: s.toUserId,
+        amountMinor: s.amountMinor,
+        status: s.status,
+      }))
+    );
+
+    totalExpensesAcrossTripsMinor += ledger.totalExpenditureMinor;
+
+    const myBalance: MemberBalance | undefined = ledger.balances.find(
+      (b) => b.userId === userId
+    );
+
+    if (myBalance) {
+      totalIPaidMinor += myBalance.totalPaidMinor;
+      myActualShareMinor += myBalance.totalShareMinor;
+      if (myBalance.netBalanceMinor > 0) {
+        amountOwedToMeMinor += myBalance.netBalanceMinor;
+      } else if (myBalance.netBalanceMinor < 0) {
+        amountIOweMinor += Math.abs(myBalance.netBalanceMinor);
+      }
+    }
+
+    const userLookup = new Map(
+      trip.members.map((tm) => [
+        tm.userId,
+        { id: tm.user.id, name: tm.user.name, avatarUrl: tm.user.avatarUrl },
+      ])
+    );
+
+    for (const t of ledger.suggestedTransfers) {
+      const fromUser = userLookup.get(t.fromUserId) ?? {
+        id: t.fromUserId,
+        name: "Friend",
+        avatarUrl: null,
+      };
+      const toUser = userLookup.get(t.toUserId) ?? {
+        id: t.toUserId,
+        name: "Friend",
+        avatarUrl: null,
+      };
+
+      outstandingTransfers.push({
+        tripId: trip.id,
+        tripName: trip.name,
+        currency: trip.currency,
+        transfer: t,
+        fromUser,
+        toUser,
+      });
+
+      if (t.fromUserId === userId) {
+        perFriendNet.push({
+          userId: toUser.id,
+          name: toUser.name,
+          avatarUrl: toUser.avatarUrl,
+          netMinor: -t.amountMinor,
+          tripId: trip.id,
+          tripName: trip.name,
+          currency: trip.currency,
+        });
+      } else if (t.toUserId === userId) {
+        perFriendNet.push({
+          userId: fromUser.id,
+          name: fromUser.name,
+          avatarUrl: fromUser.avatarUrl,
+          netMinor: t.amountMinor,
+          tripId: trip.id,
+          tripName: trip.name,
+          currency: trip.currency,
+        });
+      }
+    }
+
+    for (const exp of trip.expenses) {
+      categoryTotals.set(
+        exp.category,
+        (categoryTotals.get(exp.category) ?? 0) + exp.amountMinor
+      );
+      allRecentExpenses.push({
+        id: exp.id,
+        tripId: trip.id,
+        tripName: trip.name,
+        title: exp.title,
+        amountMinor: exp.amountMinor,
+        currency: exp.currency,
+        category: exp.category,
+        expenseDate: exp.expenseDate,
+        paidByNames: exp.payers.map((p) => p.user.name),
+      });
+    }
+
+    tripSummaries.push({
+      id: trip.id,
+      name: trip.name,
+      destination: trip.destination,
+      startDate: trip.startDate,
+      endDate: trip.endDate,
+      budgetMinor: trip.budgetMinor,
+      currency: trip.currency,
+      isArchived: trip.isArchived,
+      isOwner: m.role === "OWNER",
+      memberCount: trip.members.filter((tm) => tm.status === "ACTIVE").length,
+      totalExpenditureMinor: ledger.totalExpenditureMinor,
+      myNetBalanceMinor: myBalance?.netBalanceMinor ?? 0,
+      members: trip.members
+        .filter((tm) => tm.status === "ACTIVE")
+        .map((tm) => ({
+          id: tm.user.id,
+          name: tm.user.name,
+          avatarUrl: tm.user.avatarUrl,
+        })),
+    });
+  }
+
+  allRecentExpenses.sort(
+    (a, b) =>
+      new Date(b.expenseDate).getTime() - new Date(a.expenseDate).getTime()
+  );
+
+  const categoryBreakdown = Array.from(categoryTotals.entries())
+    .map(([category, amountMinor]) => ({ category, amountMinor }))
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+
+  const tripSpendBreakdown = tripSummaries
+    .filter((t) => t.totalExpenditureMinor > 0)
+    .slice(0, 6)
+    .map((t) => ({
+      name: t.name,
+      amountMinor: t.totalExpenditureMinor,
+    }));
+
+  return {
+    totalTrips: tripSummaries.length,
+    activeTripsCount: tripSummaries.filter((t) => !t.isArchived).length,
+    totalExpensesAcrossTripsMinor,
+    totalIPaidMinor,
+    myActualShareMinor,
+    amountIOweMinor,
+    amountOwedToMeMinor,
+    myNetBalanceMinor: amountOwedToMeMinor - amountIOweMinor,
+    trips: tripSummaries,
+    recentExpenses: allRecentExpenses.slice(0, 8),
+    outstandingTransfers,
+    categoryBreakdown,
+    tripSpendBreakdown,
+    perFriendNet,
+  };
+}

@@ -1,0 +1,196 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireApiUser, requireTripMember } from "@/lib/auth";
+import {
+  calculateTripLedger,
+  validateSettlementAgainstLedger,
+} from "@/lib/finance/engine";
+
+const settlementSchema = z.object({
+  fromUserId: z.string().min(1),
+  toUserId: z.string().min(1),
+  amountMinor: z.number().int().positive("Amount must be greater than zero"),
+  currency: z.string().trim().min(3).max(3).default("INR"),
+  note: z.string().trim().max(250).nullable().optional(),
+  idempotencyKey: z.string().trim().min(1).max(120).optional(),
+});
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ tripId: string }> }
+) {
+  let idempotencyKeyFromBody: string | undefined;
+  try {
+    const user = await requireApiUser();
+    const { tripId } = await context.params;
+    await requireTripMember(tripId, user.id);
+
+    const body = await request.json();
+    const parsed = settlementSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parsed.error.flatten().fieldErrors },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    idempotencyKeyFromBody = d.idempotencyKey;
+
+    if (d.fromUserId === d.toUserId) {
+      return NextResponse.json(
+        { error: "Payer and receiver cannot be the same person" },
+        { status: 400 }
+      );
+    }
+
+    if (d.idempotencyKey) {
+      const existing = await prisma.settlement.findUnique({
+        where: {
+          tripId_idempotencyKey: {
+            tripId,
+            idempotencyKey: d.idempotencyKey,
+          },
+        },
+      });
+      if (existing) {
+        return NextResponse.json({ settlement: existing, deduplicated: true });
+      }
+    }
+
+    const settlement = await prisma.$transaction(async (tx) => {
+      const trip = await tx.trip.findUnique({
+        where: { id: tripId },
+        include: {
+          members: {
+            include: {
+              user: {
+                select: { id: true, name: true, email: true, avatarUrl: true },
+              },
+            },
+          },
+          expenses: {
+            where: { isDeleted: false },
+            include: { payers: true, splits: true },
+          },
+          settlements: true,
+        },
+      });
+
+      if (!trip) {
+        throw new Error("NOT_FOUND");
+      }
+
+      const ledger = calculateTripLedger(
+        trip.members.map((m) => ({
+          userId: m.userId,
+          name: m.user.name,
+          email: m.user.email,
+          avatarUrl: m.user.avatarUrl,
+          status: m.status,
+        })),
+        trip.expenses.map((e) => ({
+          id: e.id,
+          amountMinor: e.amountMinor,
+          isDeleted: e.isDeleted,
+          payers: e.payers.map((p) => ({
+            userId: p.userId,
+            amountPaidMinor: p.amountPaidMinor,
+          })),
+          splits: e.splits.map((s) => ({
+            userId: s.userId,
+            amountOwedMinor: s.amountOwedMinor,
+          })),
+        })),
+        trip.settlements.map((s) => ({
+          id: s.id,
+          fromUserId: s.fromUserId,
+          toUserId: s.toUserId,
+          amountMinor: s.amountMinor,
+          status: s.status,
+        }))
+      );
+
+      validateSettlementAgainstLedger(
+        ledger,
+        d.fromUserId,
+        d.toUserId,
+        d.amountMinor
+      );
+
+      const nameById = new Map(
+        trip.members.map((m) => [m.userId, m.user.name])
+      );
+
+      const created = await tx.settlement.create({
+        data: {
+          tripId,
+          fromUserId: d.fromUserId,
+          toUserId: d.toUserId,
+          amountMinor: d.amountMinor,
+          currency: d.currency.toUpperCase(),
+          status: "COMPLETED",
+          note: d.note || null,
+          idempotencyKey: d.idempotencyKey ?? null,
+          createdById: user.id,
+        },
+      });
+
+      await tx.activityLog.create({
+        data: {
+          tripId,
+          actorId: user.id,
+          action: "SETTLEMENT_RECORDED",
+          entityType: "Settlement",
+          entityId: created.id,
+          summary: `${nameById.get(d.fromUserId)} paid ${nameById.get(d.toUserId)} ${created.currency} ${(created.amountMinor / 100).toFixed(2)}`,
+        },
+      });
+
+      return created;
+    });
+
+    return NextResponse.json({ settlement }, { status: 201 });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002" &&
+      idempotencyKeyFromBody
+    ) {
+      const { tripId } = await context.params;
+      const existing = await prisma.settlement.findUnique({
+        where: {
+          tripId_idempotencyKey: {
+            tripId,
+            idempotencyKey: idempotencyKeyFromBody,
+          },
+        },
+      });
+      if (existing) {
+        return NextResponse.json({ settlement: existing, deduplicated: true });
+      }
+    }
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (
+      error instanceof Error &&
+      (error.message.includes("exceeds") ||
+        error.message.includes("does not owe") ||
+        error.message.includes("is not owed") ||
+        error.message.includes("must belong to the trip"))
+    ) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    console.error("POST /api/trips/[tripId]/settlements error:", error);
+    return NextResponse.json(
+      { error: "Failed to record settlement" },
+      { status: 500 }
+    );
+  }
+}
