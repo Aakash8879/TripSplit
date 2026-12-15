@@ -2,405 +2,201 @@
 
 import * as React from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
-import {
-  MapPin,
-  Plus,
-  ArrowRight,
-  Wallet,
-  TrendingUp,
-  ArrowDownLeft,
-  ArrowUpRight,
-  Receipt,
-  CheckCircle2,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Avatar } from "@/components/ui/avatar";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Plus } from "lucide-react";
+import { BalanceSign } from "@/components/dashboard/balance-sign";
+import { CategoryBars } from "@/components/dashboard/category-bars";
 import {
   SettleDialog,
   type SettleDialogTarget,
 } from "@/components/settlements/settle-dialog";
-import { getCategoryMeta } from "@/lib/categories";
-import {
-  cn,
-  formatDateRange,
-  formatMinorCurrency,
-  formatShortDate,
-} from "@/lib/utils";
+import { TransferRow } from "@/components/settlements/transfer-row";
+import { TripMilestone } from "@/components/trips/trip-milestone";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CategoryIcon } from "@/components/ui/category-icon";
+import { PageHeader } from "@/components/ui/page-header";
+import { formatMinorCurrency, formatShortDate } from "@/lib/utils";
 import type { UserDashboardSummary } from "@/lib/services/trip-ledger";
 
-const CategorySpendChart = dynamic(
-  () =>
-    import("./category-spend-chart").then((mod) => mod.CategorySpendChart),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-52 w-full rounded-lg bg-slate-100/80 animate-pulse" />
-    ),
-  }
-);
-
 export function DashboardView({
+  userId,
   userName,
   summary,
 }: {
+  userId: string;
   userName: string;
   summary: UserDashboardSummary;
 }) {
   const [settleTarget, setSettleTarget] =
     React.useState<SettleDialogTarget | null>(null);
 
-  const primaryCurrency = summary.trips[0]?.currency ?? "INR";
+  const hasTrips = summary.trips.length > 0;
+  const hasExpenses = summary.recentExpenses.length > 0;
+  // Active trips first; archived ones only fill the gaps
+  const trips = [...summary.trips]
+    .sort((a, b) => Number(a.isArchived) - Number(b.isArchived))
+    .slice(0, 3);
 
-  const categoryChartData = summary.categoryBreakdown.map((c) => ({
-    name: getCategoryMeta(c.category).label,
-    amount: Math.round(c.amountMinor / 100),
-  }));
+  // Categories are compared within one currency, so use the most recent one
+  const spending = summary.totalsByCurrency.find((t) => t.spentMinor > 0);
+  const categories = summary.categoryBreakdown.filter(
+    (c) => c.currency === spending?.currency,
+  );
 
   return (
-    <div className="space-y-6">
-      {/* Welcome Heading */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Welcome back, {userName.split(" ")[0]}
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Here is your group trip spending and balance overview.
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <Link href="/trips">
-            <Button variant="outline">
-              <MapPin className="h-4 w-4" />
-              My Trips
-            </Button>
-          </Link>
-          <Link href="/expenses/new">
-            <Button>
-              <Plus className="h-4 w-4" />
-              Quick Add Expense
-            </Button>
-          </Link>
-        </div>
+    <div className="space-y-9">
+      <div className="space-y-5">
+        <PageHeader
+          title={`Hi, ${userName.split(" ")[0]}`}
+          action={
+            summary.activeTripsCount > 0 && (
+              <Button asChild size="lg" className="max-lg:hidden">
+                <Link href="/expenses/new">
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                  Add expense
+                </Link>
+              </Button>
+            )
+          }
+        />
+        <BalanceSign
+          totals={summary.totalsByCurrency}
+          people={summary.perFriendNet}
+          hasTrips={hasTrips}
+        />
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="animate-fade-up">
-          <Card>
-            <CardContent className="pt-5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-500">Total Trips</p>
-                <MapPin className="h-4 w-4 text-indigo-500" />
-              </div>
-              <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {summary.totalTrips}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                {summary.activeTripsCount} active
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+      {hasTrips && (
+        <section aria-labelledby="trips-heading">
+          <div className="mb-4 flex items-baseline justify-between">
+            <h2
+              id="trips-heading"
+              className="text-xl font-extrabold tracking-tight"
+            >
+              Your trips
+            </h2>
+            <MoreLink href="/trips">All trips</MoreLink>
+          </div>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {trips.map((trip) => (
+              <TripMilestone key={trip.id} trip={trip} />
+            ))}
+          </div>
+        </section>
+      )}
 
-        <div className="animate-fade-up" style={{ animationDelay: "35ms" }}>
+      {hasExpenses && (
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
           <Card>
-            <CardContent className="pt-5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-500">
-                  Total Expenses
-                </p>
-                <TrendingUp className="h-4 w-4 text-slate-400" />
-              </div>
-              <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {formatMinorCurrency(
-                  summary.totalExpensesAcrossTripsMinor,
-                  primaryCurrency
-                )}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Across all your trips
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="animate-fade-up" style={{ animationDelay: "70ms" }}>
-          <Card>
-            <CardContent className="pt-5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-500">
-                  Amount I Owe
-                </p>
-                <ArrowUpRight className="h-4 w-4 text-rose-500" />
-              </div>
-              <p className="mt-2 text-2xl font-semibold tracking-tight text-rose-600 tabular-nums">
-                {formatMinorCurrency(summary.amountIOweMinor, primaryCurrency)}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Pending to pay friends
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="animate-fade-up" style={{ animationDelay: "105ms" }}>
-          <Card>
-            <CardContent className="pt-5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-500">
-                  Others Owe Me
-                </p>
-                <ArrowDownLeft className="h-4 w-4 text-emerald-500" />
-              </div>
-              <p className="mt-2 text-2xl font-semibold tracking-tight text-emerald-600 tabular-nums">
-                {formatMinorCurrency(summary.amountOwedToMeMinor, primaryCurrency)}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Pending to receive
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Columns */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Category Analytics */}
-          {categoryChartData.length > 0 && (
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle>Spending by Category</CardTitle>
-                <span className="text-xs text-slate-400">{primaryCurrency}</span>
-              </CardHeader>
-              <CardContent>
-                <CategorySpendChart data={categoryChartData} />
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Recent Trips */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Recent Trips</CardTitle>
-              <Link
-                href="/trips"
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
-              >
-                View all
-              </Link>
+            <CardHeader>
+              <CardTitle>Latest expenses</CardTitle>
             </CardHeader>
-            <CardContent>
-              {summary.trips.length === 0 ? (
-                <EmptyState
-                  icon={MapPin}
-                  title="No trips yet"
-                  description="Create your first trip to start tracking shared expenses with friends."
-                  action={
-                    <Link href="/trips">
-                      <Button size="sm">Create Trip</Button>
-                    </Link>
-                  }
-                />
-              ) : (
-                <div className="space-y-2.5">
-                  {summary.trips.slice(0, 4).map((trip) => (
+            <CardContent className="px-2 pb-2">
+              <ul>
+                {summary.recentExpenses.slice(0, 6).map((exp) => (
+                  <li key={exp.id}>
                     <Link
-                      key={trip.id}
-                      href={`/trips/${trip.id}`}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/50 px-4 py-3 hover:border-slate-200 hover:bg-slate-50 transition-colors"
+                      href={`/trips/${exp.tripId}`}
+                      className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                     >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900">
-                          {trip.name}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {trip.destination} ·{" "}
-                          {formatDateRange(trip.startDate, trip.endDate)}
+                      <CategoryIcon category={exp.category} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold">{exp.title}</p>
+                        <p className="truncate text-sm text-muted-foreground">
+                          {exp.paidByNames.join(", ")} paid,{" "}
+                          {formatShortDate(exp.expenseDate)}
                         </p>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <Badge
-                          variant={
-                            trip.myNetBalanceMinor > 0
-                              ? "positive"
-                              : trip.myNetBalanceMinor < 0
-                                ? "negative"
-                                : "default"
-                          }
-                          className="tabular-nums"
-                        >
-                          {trip.myNetBalanceMinor === 0
-                            ? "Settled"
-                            : formatMinorCurrency(
-                                trip.myNetBalanceMinor,
-                                trip.currency,
-                                { showSign: true }
-                              )}
-                        </Badge>
-                        <ArrowRight className="h-4 w-4 text-slate-400" />
-                      </div>
+                      <span className="shrink-0 font-bold tabular-nums">
+                        {formatMinorCurrency(exp.amountMinor, exp.currency)}
+                      </span>
                     </Link>
-                  ))}
-                </div>
-              )}
+                  </li>
+                ))}
+              </ul>
             </CardContent>
           </Card>
 
-          {/* Recent Expenses */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Recent Expenses</CardTitle>
-              <Link
-                href="/expenses/new"
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
-              >
-                Add expense
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {summary.recentExpenses.length === 0 ? (
-                <EmptyState
-                  icon={Receipt}
-                  title="No expenses recorded"
-                  description="Expenses added across your trips will show up here."
-                />
-              ) : (
-                <div className="space-y-2.5">
-                  {summary.recentExpenses.slice(0, 5).map((exp) => {
-                    const cat = getCategoryMeta(exp.category);
-                    const CatIcon = cat.icon;
-                    return (
-                      <Link
-                        key={exp.id}
-                        href={`/trips/${exp.tripId}`}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3.5 py-2.5 hover:bg-slate-50 transition-colors"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={cn(
-                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                              cat.color
-                            )}
-                          >
-                            <CatIcon className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-slate-900">
-                              {exp.title}
-                            </p>
-                            <p className="truncate text-xs text-slate-500">
-                              {exp.tripName} · Paid by{" "}
-                              {exp.paidByNames.join(", ")} ·{" "}
-                              {formatShortDate(exp.expenseDate)}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-sm font-semibold text-slate-900 tabular-nums shrink-0">
-                          {formatMinorCurrency(exp.amountMinor, exp.currency)}
-                        </span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right Column: Outstanding Settlements */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Outstanding Settlements</CardTitle>
-              <Link
-                href="/settlements"
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
-              >
-                All
-              </Link>
-            </CardHeader>
-            <CardContent>
-              {summary.outstandingTransfers.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <CheckCircle2 className="h-8 w-8 text-emerald-500" />
-                  <p className="mt-2 text-sm font-medium text-slate-900">
-                    All settled up
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    No pending transfers across your trips.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {summary.outstandingTransfers.slice(0, 6).map((item, idx) => (
-                    <div
-                      key={`${item.tripId}-${idx}`}
-                      className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span className="font-medium truncate">
-                          {item.tripName}
-                        </span>
-                        <span className="font-semibold text-indigo-700 tabular-nums">
-                          {formatMinorCurrency(
-                            item.transfer.amountMinor,
-                            item.currency
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0 text-xs">
-                          <Avatar
-                            name={item.fromUser.name}
-                            avatarUrl={item.fromUser.avatarUrl}
-                            size="xs"
-                          />
-                          <span className="truncate font-medium text-slate-800">
-                            {item.fromUser.name}
-                          </span>
-                          <ArrowRight className="h-3 w-3 text-slate-400 shrink-0" />
-                          <span className="truncate font-medium text-slate-800">
-                            {item.toUser.name}
-                          </span>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            setSettleTarget({
-                              tripId: item.tripId,
-                              tripName: item.tripName,
-                              currency: item.currency,
-                              fromUser: item.fromUser,
-                              toUser: item.toUser,
-                              suggestedAmountMinor: item.transfer.amountMinor,
-                            })
-                          }
-                        >
-                          <Wallet className="h-3 w-3" />
-                          Pay
-                        </Button>
-                      </div>
-                    </div>
+          <div className="space-y-6">
+            {summary.outstandingTransfers.length > 0 && (
+              <Card>
+                <CardHeader className="flex-row items-baseline justify-between">
+                  <CardTitle>To settle</CardTitle>
+                  <MoreLink href="/settlements">See all</MoreLink>
+                </CardHeader>
+                <CardContent className="divide-y divide-border">
+                  {summary.outstandingTransfers.slice(0, 4).map((item) => (
+                    <TransferRow
+                      key={`${item.tripId}-${item.fromUser.id}-${item.toUser.id}`}
+                      from={item.fromUser}
+                      to={item.toUser}
+                      currentUserId={userId}
+                      amountMinor={item.transfer.amountMinor}
+                      currency={item.currency}
+                      detail={item.tripName}
+                      onSettle={() =>
+                        setSettleTarget({
+                          tripId: item.tripId,
+                          tripName: item.tripName,
+                          currency: item.currency,
+                          fromUser: item.fromUser,
+                          toUser: item.toUser,
+                          suggestedAmountMinor: item.transfer.amountMinor,
+                        })
+                      }
+                    />
                   ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
+            )}
+
+            {spending && categories.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Where the money went</CardTitle>
+                  <p className="text-sm tabular-nums text-muted-foreground">
+                    Everyone together spent{" "}
+                    {formatMinorCurrency(
+                      spending.spentMinor,
+                      spending.currency,
+                    )}
+                    {summary.totalsByCurrency.length > 1 &&
+                      ` on ${spending.currency} trips`}
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <CategoryBars
+                    data={categories}
+                    currency={spending.currency}
+                  />
+                </CardContent>
+              </Card>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <SettleDialog
         target={settleTarget}
         onClose={() => setSettleTarget(null)}
       />
     </div>
+  );
+}
+
+function MoreLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className="text-sm font-bold text-sign underline-offset-4 hover:underline"
+    >
+      {children}
+    </Link>
   );
 }

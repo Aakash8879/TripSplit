@@ -78,7 +78,7 @@ export function RecoveryCodeDialog({
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
           {hasRecoveryCode && (
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               You already have a code. Creating a new one stops the old one from
               working.
             </p>

@@ -22,9 +22,12 @@ const CURRENCY_LOCALES: Record<string, { locale: string; symbol: string }> = {
 export function formatMinorCurrency(
   amountMinor: number,
   currency: string = "INR",
-  options?: { showSign?: boolean }
+  options?: { showSign?: boolean },
 ): string {
-  const config = CURRENCY_LOCALES[currency] ?? { locale: "en-IN", symbol: `${currency} ` };
+  const config = CURRENCY_LOCALES[currency] ?? {
+    locale: "en-IN",
+    symbol: `${currency} `,
+  };
   const isNegative = amountMinor < 0;
   const absMajor = Math.abs(amountMinor) / 100;
 
@@ -83,7 +86,10 @@ export function formatShortDate(date: Date | string): string {
   }).format(d);
 }
 
-export function formatDateRange(start: Date | string, end: Date | string): string {
+export function formatDateRange(
+  start: Date | string,
+  end: Date | string,
+): string {
   const s = typeof start === "string" ? new Date(start) : start;
   const e = typeof end === "string" ? new Date(end) : end;
   const sameYear = s.getFullYear() === e.getFullYear();
@@ -101,12 +107,12 @@ export function formatDateRange(start: Date | string, end: Date | string): strin
 }
 
 const AVATAR_COLORS = [
-  "bg-indigo-100 text-indigo-700 border-indigo-200",
-  "bg-emerald-100 text-emerald-700 border-emerald-200",
-  "bg-amber-100 text-amber-700 border-amber-200",
-  "bg-rose-100 text-rose-700 border-rose-200",
-  "bg-sky-100 text-sky-700 border-sky-200",
-  "bg-violet-100 text-violet-700 border-violet-200",
+  "bg-[#d7e3f5] text-[#1d4788]",
+  "bg-[#d3eadf] text-[#075a3e]",
+  "bg-[#ffe9ae] text-[#5c4300]",
+  "bg-[#f8dcd5] text-[#94260f]",
+  "bg-[#d2e9ef] text-[#095a72]",
+  "bg-[#eadcf1] text-[#643079]",
 ];
 
 export function getAvatarColorClass(seed: string): string {

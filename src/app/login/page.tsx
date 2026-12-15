@@ -3,16 +3,16 @@
 import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { authHref } from "@/components/auth/auth-href";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { FormError, FormField } from "@/components/auth/form-field";
 import { AuthSkeleton } from "@/components/layout/page-skeletons";
 import { Button } from "@/components/ui/button";
+import { loadPage } from "@/lib/load-page";
 import { sanitizeRedirectPath } from "@/lib/validation";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = sanitizeRedirectPath(searchParams.get("redirect"));
 
@@ -25,6 +25,7 @@ function LoginForm() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+    let signedIn = false;
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -36,12 +37,13 @@ function LoginForm() {
         setError(data.error || "Unable to sign in");
         return;
       }
-      router.push(redirectTo);
-      router.refresh();
+      // Stay in the loading state until the next page takes over
+      signedIn = true;
+      loadPage(redirectTo);
     } catch {
       setError("Network error. Please try again.");
     } finally {
-      setLoading(false);
+      if (!signedIn) setLoading(false);
     }
   }
 
@@ -53,7 +55,7 @@ function LoginForm() {
           New here?{" "}
           <Link
             href={authHref("/register", redirectTo)}
-            className="font-medium text-indigo-600 hover:text-indigo-700"
+            className="font-bold text-sign underline-offset-4 hover:underline"
           >
             Create an account
           </Link>
@@ -85,7 +87,7 @@ function LoginForm() {
           labelAction={
             <Link
               href={authHref("/forgot-password", redirectTo)}
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+              className="text-sm font-bold text-sign underline-offset-4 hover:underline"
             >
               Forgot password?
             </Link>

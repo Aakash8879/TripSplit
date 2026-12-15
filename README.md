@@ -17,6 +17,12 @@ npm run dev
 
 People sign in with a username and password; no email is needed. Sign-up shows a one-time recovery code, which is the only way to reset a forgotten password (`/forgot-password`). Signed-in users can create a new code from the key icon. Accounts created before usernames can still sign in with their email.
 
+## Design
+
+The interface borrows from Indian highways: green signboards carry balances, yellow-capped milestones stand for trips, and a trip's expenses run along a road, day by day. Colours live in `src/app/globals.css`; the lettering is Overpass, self-hosted in `src/app/fonts`.
+
+The trip film (`src/components/trip-film`) is a [Remotion](https://remotion.dev) composition built from the trip's own expenses. It only downloads when someone opens it. Remotion is free for individuals and companies of up to 3 people; larger companies need a [licence](https://remotion.dev/license).
+
 ## Scripts
 
 | Command | Purpose |
@@ -24,7 +30,7 @@ People sign in with a username and password; no email is needed. Sign-up shows a
 | `npm run dev` | Start the dev server |
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run lint` | ESLint |
-| `npx vitest run` | Unit tests (finance engine, validation, rate limiter) |
+| `npx vitest run` | Unit tests (finance engine, validation, rate limiter, trip film and summary) |
 | `npm run db:migrate:deploy` | Apply Prisma migrations |
 
 Money is stored as integer minor units (paise/cents); splits are computed in `src/lib/finance/engine.ts`.

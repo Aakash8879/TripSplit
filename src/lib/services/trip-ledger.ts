@@ -73,7 +73,7 @@ export interface TripWithLedger {
 
 export async function getTripWithLedger(
   tripId: string,
-  requireActiveMemberUserId?: string
+  requireActiveMemberUserId?: string,
 ): Promise<TripWithLedger | null> {
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
@@ -130,7 +130,7 @@ export async function getTripWithLedger(
   if (
     requireActiveMemberUserId &&
     !trip.members.some(
-      (m) => m.userId === requireActiveMemberUserId && m.status === "ACTIVE"
+      (m) => m.userId === requireActiveMemberUserId && m.status === "ACTIVE",
     )
   ) {
     return null;
@@ -163,7 +163,7 @@ export async function getTripWithLedger(
       toUserId: s.toUserId,
       amountMinor: s.amountMinor,
       status: s.status,
-    }))
+    })),
   );
 
   return {
@@ -187,15 +187,21 @@ export async function getTripWithLedger(
   };
 }
 
+/** Money totals for one currency. Amounts in different currencies are never added together. */
+export interface CurrencyTotals {
+  currency: string;
+  spentMinor: number;
+  iPaidMinor: number;
+  myShareMinor: number;
+  iOweMinor: number;
+  owedToMeMinor: number;
+}
+
 export interface UserDashboardSummary {
   totalTrips: number;
   activeTripsCount: number;
-  totalExpensesAcrossTripsMinor: number;
-  totalIPaidMinor: number;
-  myActualShareMinor: number;
-  amountIOweMinor: number;
-  amountOwedToMeMinor: number;
-  myNetBalanceMinor: number;
+  /** One entry per currency in use, most recent trip first. */
+  totalsByCurrency: CurrencyTotals[];
   trips: Array<{
     id: string;
     name: string;
@@ -232,6 +238,7 @@ export interface UserDashboardSummary {
   }>;
   categoryBreakdown: Array<{
     category: string;
+    currency: string;
     amountMinor: number;
   }>;
   tripSpendBreakdown: Array<{
@@ -263,7 +270,7 @@ export interface UserDashboardSummary {
 }
 
 export async function getUserDashboardSummary(
-  userId: string
+  userId: string,
 ): Promise<UserDashboardSummary> {
   const memberships = await prisma.tripMember.findMany({
     where: {
@@ -276,7 +283,12 @@ export async function getUserDashboardSummary(
           members: {
             include: {
               user: {
-                select: { id: true, name: true, username: true, avatarUrl: true },
+                select: {
+                  id: true,
+                  name: true,
+                  username: true,
+                  avatarUrl: true,
+                },
               },
             },
           },
@@ -297,13 +309,11 @@ export async function getUserDashboardSummary(
     },
   });
 
-  let totalExpensesAcrossTripsMinor = 0;
-  let totalIPaidMinor = 0;
-  let myActualShareMinor = 0;
-  let amountIOweMinor = 0;
-  let amountOwedToMeMinor = 0;
-
-  const categoryTotals = new Map<string, number>();
+  const currencyTotals = new Map<string, CurrencyTotals>();
+  const categoryTotals = new Map<
+    string,
+    { category: string; currency: string; amountMinor: number }
+  >();
   const tripSummaries: UserDashboardSummary["trips"] = [];
   const allRecentExpenses: UserDashboardSummary["recentExpenses"] = [];
   const outstandingTransfers: UserDashboardSummary["outstandingTransfers"] = [];
@@ -339,22 +349,31 @@ export async function getUserDashboardSummary(
         toUserId: s.toUserId,
         amountMinor: s.amountMinor,
         status: s.status,
-      }))
+      })),
     );
 
-    totalExpensesAcrossTripsMinor += ledger.totalExpenditureMinor;
+    const totals = currencyTotals.get(trip.currency) ?? {
+      currency: trip.currency,
+      spentMinor: 0,
+      iPaidMinor: 0,
+      myShareMinor: 0,
+      iOweMinor: 0,
+      owedToMeMinor: 0,
+    };
+    currencyTotals.set(trip.currency, totals);
+    totals.spentMinor += ledger.totalExpenditureMinor;
 
     const myBalance: MemberBalance | undefined = ledger.balances.find(
-      (b) => b.userId === userId
+      (b) => b.userId === userId,
     );
 
     if (myBalance) {
-      totalIPaidMinor += myBalance.totalPaidMinor;
-      myActualShareMinor += myBalance.totalShareMinor;
+      totals.iPaidMinor += myBalance.totalPaidMinor;
+      totals.myShareMinor += myBalance.totalShareMinor;
       if (myBalance.netBalanceMinor > 0) {
-        amountOwedToMeMinor += myBalance.netBalanceMinor;
+        totals.owedToMeMinor += myBalance.netBalanceMinor;
       } else if (myBalance.netBalanceMinor < 0) {
-        amountIOweMinor += Math.abs(myBalance.netBalanceMinor);
+        totals.iOweMinor += Math.abs(myBalance.netBalanceMinor);
       }
     }
 
@@ -362,7 +381,7 @@ export async function getUserDashboardSummary(
       trip.members.map((tm) => [
         tm.userId,
         { id: tm.user.id, name: tm.user.name, avatarUrl: tm.user.avatarUrl },
-      ])
+      ]),
     );
 
     for (const t of ledger.suggestedTransfers) {
@@ -410,10 +429,13 @@ export async function getUserDashboardSummary(
     }
 
     for (const exp of trip.expenses) {
-      categoryTotals.set(
-        exp.category,
-        (categoryTotals.get(exp.category) ?? 0) + exp.amountMinor
-      );
+      const categoryKey = `${exp.currency}:${exp.category}`;
+      categoryTotals.set(categoryKey, {
+        category: exp.category,
+        currency: exp.currency,
+        amountMinor:
+          (categoryTotals.get(categoryKey)?.amountMinor ?? 0) + exp.amountMinor,
+      });
       allRecentExpenses.push({
         id: exp.id,
         tripId: trip.id,
@@ -424,7 +446,7 @@ export async function getUserDashboardSummary(
         category: exp.category,
         expenseDate: exp.expenseDate,
         paidByNames: exp.payers.map(
-          (p) => userLookup.get(p.userId)?.name ?? "Friend"
+          (p) => userLookup.get(p.userId)?.name ?? "Friend",
         ),
       });
     }
@@ -479,17 +501,16 @@ export async function getUserDashboardSummary(
 
   allRecentExpenses.sort(
     (a, b) =>
-      new Date(b.expenseDate).getTime() - new Date(a.expenseDate).getTime()
+      new Date(b.expenseDate).getTime() - new Date(a.expenseDate).getTime(),
   );
 
   allSettlements.sort(
-    (a, b) =>
-      new Date(b.settledAt).getTime() - new Date(a.settledAt).getTime()
+    (a, b) => new Date(b.settledAt).getTime() - new Date(a.settledAt).getTime(),
   );
 
-  const categoryBreakdown = Array.from(categoryTotals.entries())
-    .map(([category, amountMinor]) => ({ category, amountMinor }))
-    .sort((a, b) => b.amountMinor - a.amountMinor);
+  const categoryBreakdown = Array.from(categoryTotals.values()).sort(
+    (a, b) => b.amountMinor - a.amountMinor,
+  );
 
   const tripSpendBreakdown = tripSummaries
     .filter((t) => t.totalExpenditureMinor > 0)
@@ -502,12 +523,7 @@ export async function getUserDashboardSummary(
   return {
     totalTrips: tripSummaries.length,
     activeTripsCount: tripSummaries.filter((t) => !t.isArchived).length,
-    totalExpensesAcrossTripsMinor,
-    totalIPaidMinor,
-    myActualShareMinor,
-    amountIOweMinor,
-    amountOwedToMeMinor,
-    myNetBalanceMinor: amountOwedToMeMinor - amountIOweMinor,
+    totalsByCurrency: Array.from(currencyTotals.values()),
     trips: tripSummaries,
     recentExpenses: allRecentExpenses.slice(0, 8),
     outstandingTransfers,

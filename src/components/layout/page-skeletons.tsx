@@ -1,8 +1,11 @@
 import * as React from "react";
+import { BrandMark, MilestoneIcon } from "@/components/brand/brand-mark";
 import { AuthLayout } from "@/components/auth/auth-layout";
 
 function SkeletonBox({ className }: { className: string }) {
-  return <div className={`rounded-lg bg-slate-200/70 animate-pulse ${className}`} />;
+  return (
+    <div className={`rounded-lg bg-skeleton animate-pulse ${className}`} />
+  );
 }
 
 export function ShellSkeletonFrame({
@@ -12,62 +15,76 @@ export function ShellSkeletonFrame({
 }) {
   return (
     <div
-      className="min-h-screen bg-slate-50 flex flex-col lg:flex-row"
+      className="flex min-h-screen flex-col lg:flex-row"
       aria-busy="true"
       aria-label="Loading page"
     >
-      {/* Desktop Sidebar Skeleton */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/90 bg-white">
-        <div className="flex h-16 items-center gap-2.5 px-5 border-b border-slate-100">
-          <SkeletonBox className="h-8 w-8 rounded-lg" />
-          <div className="space-y-1.5">
-            <SkeletonBox className="h-3.5 w-20" />
-            <SkeletonBox className="h-2.5 w-16" />
-          </div>
+      <aside className="hidden bg-road text-road-foreground lg:fixed lg:inset-y-0 lg:flex lg:w-60 lg:flex-col">
+        <div className="flex h-20 items-center px-6">
+          <BrandMark />
         </div>
-        <div className="flex-1 space-y-2 px-3 py-4">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <SkeletonBox key={i} className="h-9 w-full bg-slate-100" />
-          ))}
-        </div>
-        <div className="border-t border-slate-100 p-3">
-          <div className="flex items-center gap-2.5 px-2 py-2">
-            <SkeletonBox className="h-8 w-8 rounded-full" />
-            <div className="space-y-1.5 flex-1">
-              <SkeletonBox className="h-3 w-24" />
-              <SkeletonBox className="h-2.5 w-32" />
-            </div>
-          </div>
+        <div className="relative flex-1 pl-6">
+          <span className="lane-y absolute bottom-6 left-[2.15rem] top-5 w-[3px] text-white/30" />
         </div>
       </aside>
 
-      {/* Mobile Top Header Skeleton */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200/90 bg-white px-4 lg:hidden">
-        <div className="flex items-center gap-2">
-          <SkeletonBox className="h-7 w-7 rounded-lg" />
-          <SkeletonBox className="h-4 w-20" />
-        </div>
-        <SkeletonBox className="h-7 w-7 rounded-full" />
+      <header className="sticky top-0 z-30 flex h-14 items-center bg-road px-4 text-road-foreground lg:hidden">
+        <BrandMark />
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 lg:pl-64 pb-20 lg:pb-10">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="min-w-0 flex-1 pb-28 lg:pb-12 lg:pl-60">
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
           {children}
         </div>
       </main>
 
-      {/* Mobile Bottom Nav Skeleton */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white lg:hidden">
-        <div className="grid grid-cols-5 h-16 items-center px-3 gap-2">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="flex flex-col items-center gap-1">
-              <SkeletonBox className="h-5 w-5 rounded-md" />
-              <SkeletonBox className="h-2 w-10" />
-            </div>
-          ))}
+      <div className="fixed inset-x-0 bottom-0 z-30 h-16 bg-road lg:hidden" />
+    </div>
+  );
+}
+
+function SignSkeleton() {
+  return (
+    <div className="rounded-2xl bg-sign p-1.5">
+      <div className="h-44 rounded-[0.7rem] border-2 border-white/90 p-5 sm:p-7">
+        <div className="h-5 w-32 animate-pulse rounded-md bg-white/20" />
+        <div className="mt-3 h-12 w-56 max-w-full animate-pulse rounded-lg bg-white/20" />
+      </div>
+    </div>
+  );
+}
+
+function MilestoneSkeletons() {
+  return (
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      {[1, 2, 3].map((i) => (
+        <div
+          key={i}
+          className="milestone-arch h-72 overflow-hidden rounded-b-xl border border-border bg-card"
+        >
+          <div className="h-20 bg-primary" />
+          <div className="flex flex-col items-center gap-3 px-6 pt-6">
+            <SkeletonBox className="h-7 w-40" />
+            <SkeletonBox className="h-4 w-24" />
+            <SkeletonBox className="mt-3 h-6 w-32" />
+          </div>
         </div>
-      </nav>
+      ))}
+    </div>
+  );
+}
+
+function RowsSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <SkeletonBox className="h-6 w-40" />
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <SkeletonBox className="h-10 w-10" />
+          <SkeletonBox className="h-5 flex-1" />
+          <SkeletonBox className="h-5 w-20" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -75,58 +92,14 @@ export function ShellSkeletonFrame({
 export function DashboardSkeleton() {
   return (
     <ShellSkeletonFrame>
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-2">
-            <SkeletonBox className="h-6 w-48" />
-            <SkeletonBox className="h-4 w-72" />
-          </div>
-          <div className="flex gap-2.5">
-            <SkeletonBox className="h-9.5 w-28" />
-            <SkeletonBox className="h-9.5 w-40" />
-          </div>
+      <div className="space-y-9">
+        <div className="space-y-5">
+          <SkeletonBox className="h-10 w-44" />
+          <SignSkeleton />
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-28 rounded-xl border border-slate-200 bg-white p-5 space-y-3"
-            >
-              <SkeletonBox className="h-3.5 w-24" />
-              <SkeletonBox className="h-7 w-28" />
-              <SkeletonBox className="h-3 w-20" />
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
-            <div className="h-72 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-              <SkeletonBox className="h-5 w-44" />
-              <SkeletonBox className="h-52 w-full bg-slate-100" />
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <SkeletonBox className="h-5 w-32" />
-              {[1, 2, 3].map((i) => (
-                <SkeletonBox key={i} className="h-16 w-full bg-slate-100" />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-6">
-            <div className="h-64 rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <SkeletonBox className="h-5 w-36" />
-              {[1, 2, 3].map((i) => (
-                <SkeletonBox key={i} className="h-14 w-full bg-slate-100" />
-              ))}
-            </div>
-            <div className="h-64 rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <SkeletonBox className="h-5 w-36" />
-              {[1, 2, 3].map((i) => (
-                <SkeletonBox key={i} className="h-12 w-full bg-slate-100" />
-              ))}
-            </div>
-          </div>
+        <div>
+          <SkeletonBox className="mb-4 h-7 w-32" />
+          <MilestoneSkeletons />
         </div>
       </div>
     </ShellSkeletonFrame>
@@ -137,35 +110,12 @@ export function TripsSkeleton() {
   return (
     <ShellSkeletonFrame>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-2">
-            <SkeletonBox className="h-6 w-32" />
-            <SkeletonBox className="h-4 w-72" />
-          </div>
-          <SkeletonBox className="h-9.5 w-28" />
+        <div className="flex justify-between">
+          <SkeletonBox className="h-10 w-28" />
+          <SkeletonBox className="h-12 w-32" />
         </div>
-        <SkeletonBox className="h-10 w-52" />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-52 rounded-xl border border-slate-200 bg-white p-5 flex flex-col justify-between"
-            >
-              <div className="space-y-3">
-                <div className="flex justify-between">
-                  <SkeletonBox className="h-5 w-44" />
-                  <SkeletonBox className="h-5 w-20 rounded-full" />
-                </div>
-                <SkeletonBox className="h-3.5 w-56" />
-                <SkeletonBox className="h-2 w-full rounded-full bg-slate-100" />
-              </div>
-              <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-                <SkeletonBox className="h-6 w-28" />
-                <SkeletonBox className="h-8 w-20" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <SkeletonBox className="h-11 w-56" />
+        <MilestoneSkeletons />
       </div>
     </ShellSkeletonFrame>
   );
@@ -174,27 +124,18 @@ export function TripsSkeleton() {
 export function TripDetailSkeleton() {
   return (
     <ShellSkeletonFrame>
-      <div className="space-y-6">
-        <SkeletonBox className="h-4 w-28" />
-        <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
-          <div className="flex flex-wrap justify-between gap-4">
-            <div className="space-y-2">
-              <SkeletonBox className="h-7 w-56" />
-              <SkeletonBox className="h-4 w-64" />
-            </div>
-            <SkeletonBox className="h-9.5 w-32" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            {[1, 2, 3].map((i) => (
-              <SkeletonBox key={i} className="h-20 w-full bg-slate-100" />
-            ))}
-          </div>
+      <div className="space-y-7">
+        <div className="space-y-2.5">
+          <SkeletonBox className="h-10 w-60 max-w-full" />
+          <SkeletonBox className="h-5 w-72 max-w-full" />
         </div>
-        <SkeletonBox className="h-10 w-full max-w-lg" />
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-          {[1, 2, 3, 4].map((i) => (
-            <SkeletonBox key={i} className="h-16 w-full bg-slate-100" />
-          ))}
+        <SignSkeleton />
+        <SkeletonBox className="h-11 w-full max-w-lg" />
+        <div className="relative pl-11 sm:pl-16">
+          <div className="absolute inset-y-0 left-0 flex w-7 justify-center rounded-full bg-road sm:w-9">
+            <span className="lane-y my-4 w-[3px] text-white/80" />
+          </div>
+          <RowsSkeleton rows={4} />
         </div>
       </div>
     </ShellSkeletonFrame>
@@ -204,35 +145,15 @@ export function TripDetailSkeleton() {
 export function BalancesSkeleton() {
   return (
     <ShellSkeletonFrame>
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <SkeletonBox className="h-6 w-32" />
-          <SkeletonBox className="h-4 w-64" />
+      <div className="space-y-7">
+        <SkeletonBox className="h-10 w-40" />
+        <div className="space-y-5 rounded-2xl border border-border bg-card p-5">
+          <SkeletonBox className="h-10 w-full" />
+          <SkeletonBox className="h-10 w-3/4" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-28 rounded-xl border border-slate-200 bg-white p-5 space-y-2.5"
-            >
-              <SkeletonBox className="h-3.5 w-32" />
-              <SkeletonBox className="h-7 w-28" />
-              <SkeletonBox className="h-3 w-24" />
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {[1, 2].map((col) => (
-            <div
-              key={col}
-              className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
-            >
-              <SkeletonBox className="h-5 w-40" />
-              {[1, 2, 3].map((i) => (
-                <SkeletonBox key={i} className="h-14 w-full bg-slate-100" />
-              ))}
-            </div>
-          ))}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <RowsSkeleton />
+          <RowsSkeleton />
         </div>
       </div>
     </ShellSkeletonFrame>
@@ -242,23 +163,10 @@ export function BalancesSkeleton() {
 export function SettlementsSkeleton() {
   return (
     <ShellSkeletonFrame>
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <SkeletonBox className="h-6 w-36" />
-          <SkeletonBox className="h-4 w-72" />
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-          <SkeletonBox className="h-5 w-48" />
-          {[1, 2, 3].map((i) => (
-            <SkeletonBox key={i} className="h-16 w-full bg-slate-100" />
-          ))}
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-          <SkeletonBox className="h-5 w-44" />
-          {[1, 2, 3].map((i) => (
-            <SkeletonBox key={i} className="h-14 w-full bg-slate-100" />
-          ))}
-        </div>
+      <div className="space-y-7">
+        <SkeletonBox className="h-10 w-40" />
+        <RowsSkeleton />
+        <RowsSkeleton />
       </div>
     </ShellSkeletonFrame>
   );
@@ -272,17 +180,17 @@ export function NewExpenseSkeleton() {
           <SkeletonBox className="h-6 w-40" />
           <SkeletonBox className="h-4 w-64" />
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
-          <SkeletonBox className="h-10 w-full bg-slate-100" />
+        <div className="rounded-xl border border-border bg-card p-6 space-y-4">
+          <SkeletonBox className="h-10 w-full bg-muted" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <SkeletonBox className="h-10 w-full bg-slate-100" />
-            <SkeletonBox className="h-10 w-full bg-slate-100" />
+            <SkeletonBox className="h-10 w-full bg-muted" />
+            <SkeletonBox className="h-10 w-full bg-muted" />
           </div>
-          <SkeletonBox className="h-24 w-full bg-slate-100" />
+          <SkeletonBox className="h-24 w-full bg-muted" />
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
+        <div className="rounded-xl border border-border bg-card p-6 space-y-3">
           <SkeletonBox className="h-5 w-36" />
-          <SkeletonBox className="h-28 w-full bg-slate-100" />
+          <SkeletonBox className="h-28 w-full bg-muted" />
         </div>
       </div>
     </ShellSkeletonFrame>
@@ -292,20 +200,19 @@ export function NewExpenseSkeleton() {
 export function InviteSkeleton() {
   return (
     <div
-      className="min-h-screen flex items-center justify-center bg-slate-50 px-4"
+      className="flex min-h-screen flex-col items-center justify-end bg-[#cfe6e6]"
       aria-busy="true"
       aria-label="Loading invitation"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 space-y-5">
-        <SkeletonBox className="mx-auto h-12 w-12 rounded-xl" />
-        <div className="space-y-2 flex flex-col items-center">
-          <SkeletonBox className="h-3 w-28" />
-          <SkeletonBox className="h-6 w-48" />
-          <SkeletonBox className="h-3.5 w-64" />
+      <div className="milestone-arch mx-4 w-[calc(100%-2rem)] max-w-md overflow-hidden bg-card">
+        <div className="h-20 bg-primary" />
+        <div className="flex flex-col items-center gap-4 px-7 pb-12 pt-8">
+          <SkeletonBox className="h-11 w-56" />
+          <SkeletonBox className="h-6 w-32" />
+          <SkeletonBox className="mt-4 h-12 w-full" />
         </div>
-        <SkeletonBox className="h-16 w-full bg-slate-100 rounded-xl" />
-        <SkeletonBox className="h-11 w-full rounded-xl" />
       </div>
+      <div className="h-28 w-full bg-road" />
     </div>
   );
 }
@@ -318,8 +225,8 @@ export function AuthSkeleton() {
         description={<SkeletonBox className="h-5 w-56" />}
       >
         <div className="space-y-5">
-          <SkeletonBox className="h-[4.5rem] w-full bg-slate-100" />
-          <SkeletonBox className="h-[4.5rem] w-full bg-slate-100" />
+          <SkeletonBox className="h-[4.5rem] w-full bg-muted" />
+          <SkeletonBox className="h-[4.5rem] w-full bg-muted" />
           <SkeletonBox className="h-11 w-full" />
         </div>
       </AuthLayout>
@@ -330,12 +237,14 @@ export function AuthSkeleton() {
 export function RootLoader() {
   return (
     <div
-      className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-50"
+      className="flex min-h-screen flex-col justify-center"
       aria-busy="true"
       aria-label="Loading Put Hisab"
     >
-      <div className="h-8 w-8 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin" />
-      <p className="text-xs font-medium text-slate-500">Loading Put Hisab...</p>
+      <MilestoneIcon className="mx-auto h-14 animate-pulse" />
+      <div className="flex h-9 items-center bg-road">
+        <div className="lane-x h-1 w-full text-white/80" />
+      </div>
     </div>
   );
 }

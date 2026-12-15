@@ -39,6 +39,10 @@ export function NavigationProgress() {
     return () => document.removeEventListener("click", handleClick, true);
   }, [pathname]);
 
+  // Next.js hides this page instead of unmounting it, so stop the bar on the way
+  // out or it would still be running when the page is shown again
+  React.useLayoutEffect(() => () => setNavigatingFromPath(null), [pathname]);
+
   // Safety timeout in case navigation is aborted
   React.useEffect(() => {
     if (!navigating) return;
@@ -51,9 +55,9 @@ export function NavigationProgress() {
   return (
     <div
       aria-hidden="true"
-      className="fixed top-0 inset-x-0 z-50 h-0.5 bg-indigo-100 overflow-hidden pointer-events-none"
+      className="fixed top-0 inset-x-0 z-50 h-1 bg-road overflow-hidden pointer-events-none"
     >
-      <div className="h-full w-1/2 bg-indigo-600 animate-nav-progress rounded-full" />
+      <div className="h-full w-1/2 bg-primary animate-nav-progress rounded-full" />
     </div>
   );
 }

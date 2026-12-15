@@ -10,15 +10,16 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+/** Solid sign colours; each one keeps a white icon readable. */
 export const EXPENSE_CATEGORIES = [
-  { value: "HOTEL", label: "Hotel", icon: Hotel, color: "text-indigo-600 bg-indigo-50" },
-  { value: "FOOD", label: "Food", icon: Utensils, color: "text-amber-600 bg-amber-50" },
-  { value: "TRANSPORT", label: "Transport", icon: Car, color: "text-sky-600 bg-sky-50" },
-  { value: "FUEL", label: "Fuel", icon: Fuel, color: "text-orange-600 bg-orange-50" },
-  { value: "SHOPPING", label: "Shopping", icon: ShoppingBag, color: "text-pink-600 bg-pink-50" },
-  { value: "ACTIVITIES", label: "Activities", icon: Ticket, color: "text-emerald-600 bg-emerald-50" },
-  { value: "FLIGHTS", label: "Flights", icon: Plane, color: "text-violet-600 bg-violet-50" },
-  { value: "OTHER", label: "Other", icon: Receipt, color: "text-slate-600 bg-slate-100" },
+  { value: "HOTEL", label: "Hotel", icon: Hotel, color: "#2457a6" },
+  { value: "FOOD", label: "Food", icon: Utensils, color: "#b84a0b" },
+  { value: "TRANSPORT", label: "Transport", icon: Car, color: "#3b4540" },
+  { value: "FUEL", label: "Fuel", icon: Fuel, color: "#7d3f98" },
+  { value: "SHOPPING", label: "Shopping", icon: ShoppingBag, color: "#b02a66" },
+  { value: "ACTIVITIES", label: "Activities", icon: Ticket, color: "#08704d" },
+  { value: "FLIGHTS", label: "Flights", icon: Plane, color: "#0b7391" },
+  { value: "OTHER", label: "Other", icon: Receipt, color: "#66706a" },
 ] as const;
 
 export type ExpenseCategoryValue = (typeof EXPENSE_CATEGORIES)[number]["value"];

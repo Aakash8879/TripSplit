@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { authHref } from "@/components/auth/auth-href";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import {
@@ -15,6 +15,7 @@ import { NewPasswordFields } from "@/components/auth/new-password-fields";
 import { RecoveryCodePanel } from "@/components/auth/recovery-code-panel";
 import { AuthSkeleton } from "@/components/layout/page-skeletons";
 import { Button } from "@/components/ui/button";
+import { loadPage } from "@/lib/load-page";
 import {
   firstFieldErrors,
   resetPasswordSchema,
@@ -22,7 +23,6 @@ import {
 } from "@/lib/validation";
 
 function ForgotPasswordForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = sanitizeRedirectPath(searchParams.get("redirect"));
 
@@ -31,7 +31,7 @@ function ForgotPasswordForm() {
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>(
-    {}
+    {},
   );
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -87,10 +87,7 @@ function ForgotPasswordForm() {
           code={newCode}
           username={username.trim()}
           continueLabel="Continue to Put Hisab"
-          onContinue={() => {
-            router.push(redirectTo);
-            router.refresh();
-          }}
+          onContinue={() => loadPage(redirectTo)}
         />
       </AuthLayout>
     );
@@ -144,7 +141,7 @@ function ForgotPasswordForm() {
         <p className="text-center text-sm">
           <Link
             href={authHref("/login", redirectTo)}
-            className="font-medium text-indigo-600 hover:text-indigo-700"
+            className="font-bold text-sign underline-offset-4 hover:underline"
           >
             Back to sign in
           </Link>

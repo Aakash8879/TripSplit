@@ -54,7 +54,7 @@ export function NewPasswordFields({
         }
         hint={
           matches ? (
-            <span className="text-emerald-700">Passwords match</span>
+            <span className="text-positive">Passwords match</span>
           ) : undefined
         }
       />

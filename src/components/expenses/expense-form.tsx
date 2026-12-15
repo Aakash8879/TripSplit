@@ -2,15 +2,16 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Check, Users, Wallet, AlertCircle } from "lucide-react";
+import { Check, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { CategoryIcon } from "@/components/ui/category-icon";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EXPENSE_CATEGORIES } from "@/lib/categories";
 import { cn, formatMinorCurrency, majorToMinor } from "@/lib/utils";
 import type { SplitMethodType } from "@/lib/finance/engine";
@@ -56,72 +57,91 @@ interface ExpenseFormProps {
   onCancel?: () => void;
 }
 
-export function ExpenseForm({
+/**
+ * Next.js keeps visited pages alive while hidden, so without a new key the next
+ * expense would open with the last one's values and its idempotency key, and the
+ * server would discard it as a duplicate.
+ */
+export function ExpenseForm(props: ExpenseFormProps) {
+  const { bfcacheId } = useRouter();
+  const [savedCount, setSavedCount] = React.useState(0);
+  return (
+    <ExpenseFormFields
+      key={`${bfcacheId}-${savedCount}`}
+      {...props}
+      onSaved={() => setSavedCount((count) => count + 1)}
+    />
+  );
+}
+
+function ExpenseFormFields({
   trips,
   currentUserId,
   defaultTripId,
   initialExpense,
   onSuccess,
   onCancel,
-}: ExpenseFormProps) {
+  onSaved,
+}: ExpenseFormProps & { onSaved: () => void }) {
   const router = useRouter();
+  const formId = React.useId();
   const isEditing = Boolean(initialExpense);
 
   const [tripId, setTripId] = React.useState(
-    initialExpense?.tripId ?? defaultTripId ?? trips[0]?.id ?? ""
+    initialExpense?.tripId ?? defaultTripId ?? trips[0]?.id ?? "",
   );
   const selectedTrip = React.useMemo(
     () => trips.find((t) => t.id === tripId) ?? trips[0],
-    [trips, tripId]
+    [trips, tripId],
   );
 
   const members = React.useMemo(
     () => selectedTrip?.members ?? [],
-    [selectedTrip]
+    [selectedTrip],
   );
 
   const [title, setTitle] = React.useState(initialExpense?.title ?? "");
   const [amountStr, setAmountStr] = React.useState(
-    initialExpense ? (initialExpense.amountMinor / 100).toString() : ""
+    initialExpense ? (initialExpense.amountMinor / 100).toString() : "",
   );
   const [currency, setCurrency] = React.useState(
-    initialExpense?.currency ?? selectedTrip?.currency ?? "INR"
+    initialExpense?.currency ?? selectedTrip?.currency ?? "INR",
   );
   const [category, setCategory] = React.useState(
-    initialExpense?.category ?? "FOOD"
+    initialExpense?.category ?? "FOOD",
   );
   const [expenseDate, setExpenseDate] = React.useState(
     initialExpense?.expenseDate
       ? initialExpense.expenseDate.slice(0, 10)
-      : new Date().toISOString().slice(0, 10)
+      : new Date().toISOString().slice(0, 10),
   );
   const [description, setDescription] = React.useState(
-    initialExpense?.description ?? ""
+    initialExpense?.description ?? "",
   );
   const [receiptUrl, setReceiptUrl] = React.useState(
-    initialExpense?.receiptUrl ?? ""
+    initialExpense?.receiptUrl ?? "",
   );
   const [splitMethod, setSplitMethod] = React.useState<SplitMethodType>(
-    initialExpense?.splitMethod ?? "EQUAL"
+    initialExpense?.splitMethod ?? "EQUAL",
   );
 
   // Payers state: map of userId -> major amount string
   const [multiPayerMode, setMultiPayerMode] = React.useState(
-    initialExpense ? initialExpense.payers.length > 1 : false
+    initialExpense ? initialExpense.payers.length > 1 : false,
   );
   const [singlePayerId, setSinglePayerId] = React.useState(
-    initialExpense?.payers[0]?.userId ?? currentUserId
+    initialExpense?.payers[0]?.userId ?? currentUserId,
   );
-  const [payerAmounts, setPayerAmounts] = React.useState<Record<string, string>>(
-    () => {
-      if (!initialExpense) return {};
-      const map: Record<string, string> = {};
-      for (const p of initialExpense.payers) {
-        map[p.userId] = (p.amountPaidMinor / 100).toString();
-      }
-      return map;
+  const [payerAmounts, setPayerAmounts] = React.useState<
+    Record<string, string>
+  >(() => {
+    if (!initialExpense) return {};
+    const map: Record<string, string> = {};
+    for (const p of initialExpense.payers) {
+      map[p.userId] = (p.amountPaidMinor / 100).toString();
     }
-  );
+    return map;
+  });
 
   // Participants state
   const [selectedParticipants, setSelectedParticipants] = React.useState<
@@ -166,10 +186,10 @@ export function ExpenseForm({
     setCurrency(nextTrip.currency);
     setSelectedParticipants(new Set(nextTrip.members.map((m) => m.userId)));
     const hasCurrentUser = nextTrip.members.some(
-      (m) => m.userId === currentUserId
+      (m) => m.userId === currentUserId,
     );
     setSinglePayerId(
-      hasCurrentUser ? currentUserId : nextTrip.members[0]?.userId ?? ""
+      hasCurrentUser ? currentUserId : (nextTrip.members[0]?.userId ?? ""),
     );
     setPayerAmounts({});
   }
@@ -177,7 +197,7 @@ export function ExpenseForm({
   const [idempotencyKey] = React.useState(() =>
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random()}`
+      : `${Date.now()}-${Math.random()}`,
   );
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -193,7 +213,7 @@ export function ExpenseForm({
   }, [amountStr]);
 
   const participantList = members.filter((m) =>
-    selectedParticipants.has(m.userId)
+    selectedParticipants.has(m.userId),
   );
 
   const toggleParticipant = (userId: string) => {
@@ -245,7 +265,7 @@ export function ExpenseForm({
       }
       const paidSum = payersPayload.reduce(
         (acc, p) => acc + p.amountPaidMinor,
-        0
+        0,
       );
       if (payersPayload.length === 0) {
         setError("Enter payment amounts for at least one payer");
@@ -253,7 +273,7 @@ export function ExpenseForm({
       }
       if (paidSum !== totalMinor) {
         setError(
-          `Total paid (${formatMinorCurrency(paidSum, currency)}) must equal expense amount (${formatMinorCurrency(totalMinor, currency)})`
+          `Total paid (${formatMinorCurrency(paidSum, currency)}) must equal expense amount (${formatMinorCurrency(totalMinor, currency)})`,
         );
         return;
       }
@@ -281,11 +301,11 @@ export function ExpenseForm({
     if (splitMethod === "PERCENTAGE") {
       const totalBps = participantsPayload.reduce(
         (acc, p) => acc + (p.percentageBps ?? 0),
-        0
+        0,
       );
       if (totalBps !== 10000) {
         setError(
-          `Percentages must add up to 100% (currently ${(totalBps / 100).toFixed(2)}%)`
+          `Percentages must add up to 100% (currently ${(totalBps / 100).toFixed(2)}%)`,
         );
         return;
       }
@@ -294,11 +314,11 @@ export function ExpenseForm({
     if (splitMethod === "EXACT" || splitMethod === "UNEQUAL") {
       const splitSum = participantsPayload.reduce(
         (acc, p) => acc + (p.amountOwedMinor ?? 0),
-        0
+        0,
       );
       if (splitSum !== totalMinor) {
         setError(
-          `Split amounts (${formatMinorCurrency(splitSum, currency)}) must equal ${formatMinorCurrency(totalMinor, currency)}`
+          `Split amounts (${formatMinorCurrency(splitSum, currency)}) must equal ${formatMinorCurrency(totalMinor, currency)}`,
         );
         return;
       }
@@ -336,6 +356,7 @@ export function ExpenseForm({
       }
 
       toast.success(isEditing ? "Expense updated" : "Expense added");
+      onSaved();
       if (onSuccess) {
         onSuccess(tripId);
       } else {
@@ -351,82 +372,79 @@ export function ExpenseForm({
     }
   }
 
+  const payerName = multiPayerMode
+    ? "Several people"
+    : singlePayerId === currentUserId
+      ? "You"
+      : (members.find((m) => m.userId === singlePayerId)?.name ?? "Someone");
+  const splitSentence =
+    totalMinor === 0
+      ? "Enter the amount to see each share."
+      : participantList.length === 0
+        ? "Pick who shares this expense."
+        : `${payerName} paid ${formatMinorCurrency(totalMinor, currency)}. ${
+            splitMethod === "EQUAL"
+              ? `${participantList.length === 1 ? "One share" : `${participantList.length} shares`} of ${formatMinorCurrency(Math.floor(totalMinor / participantList.length), currency)}.`
+              : `Split between ${participantList.length}.`
+          }`;
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {error && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
-
       {/* Core Expense Details */}
       <Card>
-        <CardContent className="pt-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {!isEditing && trips.length > 1 && (
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="trip">Trip</Label>
-                <Select
-                  id="trip"
-                  value={tripId}
-                  onChange={(e) => handleTripChange(e.target.value)}
-                >
-                  {trips.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.currency})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            )}
+        <CardContent className="space-y-5 pt-5">
+          {!isEditing && trips.length > 1 && (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${formId}-trip`}>Trip</Label>
+              <Select
+                id={`${formId}-trip`}
+                name="trip"
+                value={tripId}
+                onChange={(e) => handleTripChange(e.target.value)}
+              >
+                {trips.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="title">Expense title</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${formId}-amount`}>Amount in {currency}</Label>
+            <Input
+              id={`${formId}-amount`}
+              name="amount"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0.01"
+              required
+              placeholder="0"
+              className="h-20 rounded-xl text-5xl font-black tracking-tight tabular-nums [appearance:textfield] sm:text-5xl [&::-webkit-inner-spin-button]:appearance-none"
+              value={amountStr}
+              onChange={(e) => setAmountStr(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
+            <div className="space-y-1.5">
+              <Label htmlFor={`${formId}-title`}>What was it for?</Label>
               <Input
-                id="title"
+                id={`${formId}-title`}
+                name="title"
                 required
-                placeholder="e.g. Beachfront Villa, Dinner at Thalassa"
+                placeholder="Dinner at Thalassa"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </div>
-
             <div className="space-y-1.5">
-              <Label htmlFor="amount">Amount</Label>
-              <div className="flex gap-2">
-                <Select
-                  aria-label="Currency (fixed to the trip's currency)"
-                  title="Each trip uses a single currency"
-                  disabled
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-24 shrink-0"
-                >
-                  {["INR", "USD", "EUR", "GBP", "THB", "AED", "SGD"].map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
-                <Input
-                  id="amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  placeholder="0.00"
-                  className="tabular-nums font-medium"
-                  value={amountStr}
-                  onChange={(e) => setAmountStr(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="date">Date</Label>
+              <Label htmlFor={`${formId}-date`}>Date</Label>
               <Input
-                id="date"
+                id={`${formId}-date`}
+                name="date"
                 type="date"
                 required
                 value={expenseDate}
@@ -436,54 +454,58 @@ export function ExpenseForm({
           </div>
 
           {/* Categories */}
-          <div className="space-y-2">
-            <Label>Category</Label>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold leading-none">
+              Category
+            </legend>
             <div
               className={cn(
-                "grid gap-2",
-                isEditing ? "grid-cols-4" : "grid-cols-4 sm:grid-cols-8"
+                "grid grid-cols-4 gap-2",
+                !isEditing && "md:grid-cols-8",
               )}
             >
               {EXPENSE_CATEGORIES.map((cat) => {
-                const Icon = cat.icon;
                 const active = category === cat.value;
                 return (
                   <button
                     key={cat.value}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setCategory(cat.value)}
                     className={cn(
-                      "flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-[11px] font-medium transition-all cursor-pointer",
+                      "flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 px-1 pb-2 pt-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       active
-                        ? "border-indigo-600 bg-indigo-50/70 text-indigo-700 ring-1 ring-indigo-600"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        ? "border-foreground bg-primary/25"
+                        : "border-transparent hover:bg-muted",
                     )}
                   >
-                    <Icon className="h-4 w-4" />
-                    <span className="truncate w-full text-center">
-                      {cat.label}
-                    </span>
+                    <CategoryIcon category={cat.value} />
+                    {cat.label}
                   </button>
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="description">Notes (optional)</Label>
+              <Label htmlFor={`${formId}-description`}>Notes (optional)</Label>
               <Textarea
-                id="description"
+                id={`${formId}-description`}
+                name="description"
                 rows={2}
-                placeholder="Any extra context..."
+                placeholder="Anything your friends should know"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="receiptUrl">Receipt image URL (optional)</Label>
+              <Label htmlFor={`${formId}-receiptUrl`}>
+                Link to receipt (optional)
+              </Label>
               <Input
-                id="receiptUrl"
+                id={`${formId}-receiptUrl`}
+                name="receiptUrl"
                 type="url"
                 placeholder="https://..."
                 value={receiptUrl}
@@ -499,15 +521,14 @@ export function ExpenseForm({
         <CardContent className="pt-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-indigo-600" />
-              <h3 className="text-sm font-semibold text-slate-900">Paid by</h3>
+              <h3 className="text-lg font-bold">Who paid?</h3>
             </div>
             <button
               type="button"
               onClick={() => setMultiPayerMode((v) => !v)}
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer"
+              className="cursor-pointer py-2 text-sm font-bold text-sign underline-offset-4 hover:underline"
             >
-              {multiPayerMode ? "Switch to single payer" : "Multiple people paid?"}
+              {multiPayerMode ? "One person paid" : "More than one person paid"}
             </button>
           </div>
 
@@ -519,16 +540,17 @@ export function ExpenseForm({
                   <button
                     key={m.userId}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setSinglePayerId(m.userId)}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer",
+                      "flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl border-2 px-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       selected
-                        ? "border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600"
-                        : "border-slate-200 bg-white hover:bg-slate-50"
+                        ? "border-foreground bg-primary/25"
+                        : "border-border bg-card hover:bg-muted",
                     )}
                   >
                     <Avatar name={m.name} avatarUrl={m.avatarUrl} size="xs" />
-                    <span className="truncate text-xs font-medium text-slate-900">
+                    <span className="truncate text-sm font-semibold">
                       {m.name}
                     </span>
                   </button>
@@ -540,11 +562,11 @@ export function ExpenseForm({
               {members.map((m) => (
                 <div
                   key={m.userId}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/60 px-3 py-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Avatar name={m.name} avatarUrl={m.avatarUrl} size="xs" />
-                    <span className="truncate text-xs font-medium text-slate-900">
+                    <span className="truncate text-sm font-semibold">
                       {m.name}
                     </span>
                   </div>
@@ -553,7 +575,7 @@ export function ExpenseForm({
                     step="0.01"
                     min="0"
                     placeholder="0.00"
-                    className="w-32 h-8 text-xs tabular-nums text-right"
+                    className="w-32 h-10 text-right font-semibold tabular-nums"
                     value={payerAmounts[m.userId] ?? ""}
                     onChange={(e) =>
                       setPayerAmounts((prev) => ({
@@ -574,9 +596,9 @@ export function ExpenseForm({
         <CardContent className="pt-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-indigo-600" />
-              <h3 className="text-sm font-semibold text-slate-900">
-                Split between ({participantList.length} selected)
+              <h3 className="text-lg font-bold">
+                Split between {participantList.length}{" "}
+                {participantList.length === 1 ? "person" : "people"}
               </h3>
             </div>
             <div className="flex items-center gap-2">
@@ -585,15 +607,14 @@ export function ExpenseForm({
                 onClick={() =>
                   setSelectedParticipants(new Set(members.map((m) => m.userId)))
                 }
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                className="cursor-pointer px-1 py-2 text-sm font-bold text-sign underline-offset-4 hover:underline"
               >
-                Select all
+                Everyone
               </button>
-              <span className="text-slate-300">·</span>
               <button
                 type="button"
                 onClick={() => setSelectedParticipants(new Set())}
-                className="text-xs font-medium text-slate-500 hover:text-slate-700 cursor-pointer"
+                className="cursor-pointer px-1 py-2 text-sm font-bold text-muted-foreground underline-offset-4 hover:underline"
               >
                 Clear
               </button>
@@ -606,173 +627,213 @@ export function ExpenseForm({
             onValueChange={(val) => setSplitMethod(val as SplitMethodType)}
           >
             <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="EQUAL">Equal</TabsTrigger>
+              <TabsTrigger value="EQUAL">Equally</TabsTrigger>
               <TabsTrigger value="EXACT">Exact</TabsTrigger>
-              <TabsTrigger value="PERCENTAGE">Percent %</TabsTrigger>
+              <TabsTrigger value="PERCENTAGE">By %</TabsTrigger>
               <TabsTrigger value="UNEQUAL">Custom</TabsTrigger>
             </TabsList>
-          </Tabs>
 
-          {/* Live Allocation Helper */}
-          {totalMinor > 0 && splitMethod !== "EQUAL" && (
-            <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
-              <span className="text-slate-500">
-                {splitMethod === "PERCENTAGE"
-                  ? "Percentage allocation"
-                  : "Split allocation"}
-              </span>
-              {splitMethod === "PERCENTAGE" ? (
-                (() => {
-                  const totalPct = participantList.reduce(
-                    (acc, m) => acc + (Number(percentageValues[m.userId]) || 0),
-                    0
-                  );
-                  const diff = Math.round((100 - totalPct) * 100) / 100;
-                  return (
-                    <Badge
-                      variant={
-                        Math.abs(diff) < 0.01 ? "positive" : "warning"
-                      }
-                      className="tabular-nums"
-                    >
-                      {Math.abs(diff) < 0.01
-                        ? "100% allocated"
-                        : `${diff > 0 ? `${diff}% left` : `${Math.abs(diff)}% over`}`}
-                    </Badge>
-                  );
-                })()
-              ) : (
-                (() => {
-                  const allocatedMinor = participantList.reduce((acc, m) => {
-                    try {
-                      const val = customSplitAmounts[m.userId];
-                      return acc + (val ? majorToMinor(val) : 0);
-                    } catch {
-                      return acc;
-                    }
-                  }, 0);
-                  const diffMinor = totalMinor - allocatedMinor;
-                  return (
-                    <Badge
-                      variant={diffMinor === 0 ? "positive" : "warning"}
-                      className="tabular-nums"
-                    >
-                      {diffMinor === 0
-                        ? "Balanced"
-                        : diffMinor > 0
-                          ? `${formatMinorCurrency(diffMinor, currency)} left`
-                          : `${formatMinorCurrency(Math.abs(diffMinor), currency)} over`}
-                    </Badge>
-                  );
-                })()
+            <TabsContent value={splitMethod} className="mt-4 space-y-4">
+              {/* Live Allocation Helper */}
+              {totalMinor > 0 && splitMethod !== "EQUAL" && (
+                <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">
+                    {splitMethod === "PERCENTAGE"
+                      ? "Must add up to 100%"
+                      : `Must add up to ${formatMinorCurrency(totalMinor, currency)}`}
+                  </span>
+                  {splitMethod === "PERCENTAGE"
+                    ? (() => {
+                        const totalPct = participantList.reduce(
+                          (acc, m) =>
+                            acc + (Number(percentageValues[m.userId]) || 0),
+                          0,
+                        );
+                        const diff = Math.round((100 - totalPct) * 100) / 100;
+                        return (
+                          <Badge
+                            variant={
+                              Math.abs(diff) < 0.01 ? "positive" : "warning"
+                            }
+                            className="tabular-nums"
+                          >
+                            {Math.abs(diff) < 0.01
+                              ? "100% allocated"
+                              : `${diff > 0 ? `${diff}% left` : `${Math.abs(diff)}% over`}`}
+                          </Badge>
+                        );
+                      })()
+                    : (() => {
+                        const allocatedMinor = participantList.reduce(
+                          (acc, m) => {
+                            try {
+                              const val = customSplitAmounts[m.userId];
+                              return acc + (val ? majorToMinor(val) : 0);
+                            } catch {
+                              return acc;
+                            }
+                          },
+                          0,
+                        );
+                        const diffMinor = totalMinor - allocatedMinor;
+                        return (
+                          <Badge
+                            variant={diffMinor === 0 ? "positive" : "warning"}
+                            className="tabular-nums"
+                          >
+                            {diffMinor === 0
+                              ? "Balanced"
+                              : diffMinor > 0
+                                ? `${formatMinorCurrency(diffMinor, currency)} left`
+                                : `${formatMinorCurrency(Math.abs(diffMinor), currency)} over`}
+                          </Badge>
+                        );
+                      })()}
+                </div>
               )}
-            </div>
-          )}
 
-          {/* Participant Rows */}
-          <div className="space-y-2">
-            {members.map((m) => {
-              const included = selectedParticipants.has(m.userId);
-              const equalShareMinor =
-                included && participantList.length > 0 && totalMinor > 0
-                  ? Math.floor(totalMinor / participantList.length)
-                  : 0;
+              {/* Participant Rows */}
+              <div className="space-y-2">
+                {members.map((m) => {
+                  const included = selectedParticipants.has(m.userId);
+                  const equalShareMinor =
+                    included && participantList.length > 0 && totalMinor > 0
+                      ? Math.floor(totalMinor / participantList.length)
+                      : 0;
 
-              return (
-                <div
-                  key={m.userId}
-                  className={cn(
-                    "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors",
-                    included
-                      ? "border-indigo-200/80 bg-indigo-50/30"
-                      : "border-slate-100 bg-white opacity-60"
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleParticipant(m.userId)}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <span
+                  return (
+                    <div
+                      key={m.userId}
                       className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded-md border transition-colors shrink-0",
+                        "flex items-center justify-between gap-3 min-h-14 rounded-xl border px-3.5 py-1.5 transition-colors",
                         included
-                          ? "border-indigo-600 bg-indigo-600 text-white"
-                          : "border-slate-300 bg-white"
+                          ? "border-border bg-card"
+                          : "border-transparent bg-muted",
                       )}
                     >
-                      {included && <Check className="h-3.5 w-3.5" />}
-                    </span>
-                    <Avatar name={m.name} avatarUrl={m.avatarUrl} size="xs" />
-                    <span className="truncate text-xs font-medium text-slate-900">
-                      {m.name}
-                    </span>
-                  </button>
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={included}
+                        onClick={() => toggleParticipant(m.userId)}
+                        className="flex items-center gap-3 min-h-11 min-w-0 flex-1 cursor-pointer rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <span
+                          className={cn(
+                            "flex h-5 w-5 items-center justify-center rounded-[5px] border transition-colors shrink-0",
+                            included
+                              ? "border-road bg-road text-white"
+                              : "border-input bg-card",
+                          )}
+                        >
+                          {included && <Check className="h-3.5 w-3.5" />}
+                        </span>
+                        <Avatar
+                          name={m.name}
+                          avatarUrl={m.avatarUrl}
+                          size="xs"
+                        />
+                        <span className="truncate text-sm font-semibold">
+                          {m.name}
+                        </span>
+                      </button>
 
-                  {included && splitMethod === "EQUAL" && (
-                    <span className="text-xs font-semibold text-slate-700 tabular-nums">
-                      {formatMinorCurrency(equalShareMinor, currency)}
-                    </span>
-                  )}
+                      {included && splitMethod === "EQUAL" && (
+                        <span className="font-bold tabular-nums">
+                          {formatMinorCurrency(equalShareMinor, currency)}
+                        </span>
+                      )}
 
-                  {included &&
-                    (splitMethod === "EXACT" || splitMethod === "UNEQUAL") && (
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        className="w-28 h-8 text-xs tabular-nums text-right"
-                        value={customSplitAmounts[m.userId] ?? ""}
-                        onChange={(e) =>
-                          setCustomSplitAmounts((prev) => ({
-                            ...prev,
-                            [m.userId]: e.target.value,
-                          }))
-                        }
-                      />
-                    )}
+                      {included &&
+                        (splitMethod === "EXACT" ||
+                          splitMethod === "UNEQUAL") && (
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="0.00"
+                            className="w-28 h-10 text-right font-semibold tabular-nums"
+                            value={customSplitAmounts[m.userId] ?? ""}
+                            onChange={(e) =>
+                              setCustomSplitAmounts((prev) => ({
+                                ...prev,
+                                [m.userId]: e.target.value,
+                              }))
+                            }
+                          />
+                        )}
 
-                  {included && splitMethod === "PERCENTAGE" && (
-                    <div className="flex items-center gap-1.5">
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        max="100"
-                        placeholder="0"
-                        className="w-20 h-8 text-xs tabular-nums text-right"
-                        value={percentageValues[m.userId] ?? ""}
-                        onChange={(e) =>
-                          setPercentageValues((prev) => ({
-                            ...prev,
-                            [m.userId]: e.target.value,
-                          }))
-                        }
-                      />
-                      <span className="text-xs text-slate-500">%</span>
+                      {included && splitMethod === "PERCENTAGE" && (
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="100"
+                            placeholder="0"
+                            className="w-20 h-10 text-right font-semibold tabular-nums"
+                            value={percentageValues[m.userId] ?? ""}
+                            onChange={(e) =>
+                              setPercentageValues((prev) => ({
+                                ...prev,
+                                [m.userId]: e.target.value,
+                              }))
+                            }
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            %
+                          </span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-end gap-3">
-        {onCancel && (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-negative/25 bg-negative/8 px-4 py-3 text-sm font-medium text-negative"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div
+        className={cn(
+          "sticky z-20 flex items-center justify-between gap-x-5 gap-y-3 rounded-2xl bg-road p-2.5 pl-4 text-road-foreground shadow-lg",
+          // Clear of the phone navigation bar, except inside the edit dialog
+          isEditing ? "bottom-2 max-sm:flex-wrap" : "bottom-24 lg:bottom-5",
         )}
-        <Button type="submit" size="lg" loading={submitting}>
-          {submitting
-            ? "Saving..."
-            : isEditing
-              ? "Save changes"
-              : "Save expense"}
-        </Button>
+      >
+        <p className="min-w-0 flex-1 text-sm font-semibold leading-snug tabular-nums">
+          {splitSentence}
+        </p>
+        <div className={cn("flex gap-2", isEditing && "max-sm:w-full")}>
+          {onCancel && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            loading={submitting}
+            className={cn(isEditing && "max-sm:flex-1")}
+          >
+            {isEditing ? "Save changes" : "Save expense"}
+          </Button>
+        </div>
       </div>
     </form>
   );

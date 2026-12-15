@@ -4,31 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  MapPin,
-  Calendar,
-  Plus,
-  UserPlus,
-  Link2,
   Check,
-  Pencil,
-  Trash2,
-  ArrowRight,
-  CheckCircle2,
-  History,
-  Receipt,
-  Scale,
-  Users,
-  Undo2,
+  Clapperboard,
+  Link2,
+  Plus,
+  Share2,
+  UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Avatar } from "@/components/ui/avatar";
-import { Dialog } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ExpenseForm,
   type InitialExpenseData,
@@ -37,7 +20,24 @@ import {
   SettleDialog,
   type SettleDialogTarget,
 } from "@/components/settlements/settle-dialog";
-import { getCategoryMeta } from "@/lib/categories";
+import { SettlementHistory } from "@/components/settlements/settlement-history";
+import { TransferRow } from "@/components/settlements/transfer-row";
+import { TripFilmDialog } from "@/components/trip-film/trip-film-dialog";
+import { BalanceChart } from "@/components/trips/balance-chart";
+import { ExpenseRoad } from "@/components/trips/expense-road";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { Signboard } from "@/components/ui/signboard";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { buildTripFilm } from "@/lib/trip-film";
+import { buildTripSummary, whatsAppShareUrl } from "@/lib/trip-summary";
 import {
   cn,
   formatDateRange,
@@ -59,6 +59,8 @@ export function TripDetailView({
   const router = useRouter();
   const isOwner = data.trip.createdById === currentUserId;
   const [activeTab, setActiveTab] = React.useState<TabKey>("expenses");
+
+  const [filmOpen, setFilmOpen] = React.useState(false);
 
   // Edit expense modal
   const [editingExpense, setEditingExpense] =
@@ -91,8 +93,6 @@ export function TripDetailView({
 
   const { trip, ledger, expenses, settlements, activityLogs } = data;
   const activeMembers = ledger.balances.filter((b) => b.status === "ACTIVE");
-  const inactiveCount = ledger.balances.length - activeMembers.length;
-  const memberWord = activeMembers.length === 1 ? "member" : "members";
   const balanceByUserId = new Map(ledger.balances.map((b) => [b.userId, b]));
   const myBalance = balanceByUserId.get(currentUserId)?.netBalanceMinor ?? 0;
 
@@ -109,7 +109,10 @@ export function TripDetailView({
       });
       const json = await res.json();
       if (!res.ok) {
-        setMemberMsg({ type: "error", text: json.error || "Could not add friend" });
+        setMemberMsg({
+          type: "error",
+          text: json.error || "Could not add friend",
+        });
         setCanOfferInvite(res.status === 404);
         return;
       }
@@ -174,9 +177,8 @@ export function TripDetailView({
     setConfirmAction({
       type: "deleteExpense",
       id: expenseId,
-      title: "Delete Expense",
-      description:
-        "Are you sure you want to delete this expense? All member balances will be recalculated.",
+      title: "Delete this expense?",
+      description: "Everyone's balance will be worked out again without it.",
     });
   }
 
@@ -184,9 +186,9 @@ export function TripDetailView({
     setConfirmAction({
       type: "reverseSettlement",
       id: settlementId,
-      title: "Reverse Settlement",
+      title: "Reverse this payment?",
       description:
-        "Are you sure you want to reverse this settlement? Outstanding balances will be restored.",
+        "The amount will be owed again. The payment stays in the history as reversed.",
     });
   }
 
@@ -197,7 +199,7 @@ export function TripDetailView({
       if (confirmAction.type === "deleteExpense") {
         const res = await fetch(
           `/api/trips/${trip.id}/expenses/${confirmAction.id}`,
-          { method: "DELETE" }
+          { method: "DELETE" },
         );
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -208,14 +210,14 @@ export function TripDetailView({
       } else {
         const res = await fetch(
           `/api/trips/${trip.id}/settlements/${confirmAction.id}`,
-          { method: "PATCH" }
+          { method: "PATCH" },
         );
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           toast.error(data.error || "Could not reverse the settlement");
           return;
         }
-        toast.success("Settlement reversed");
+        toast.success("Payment reversed");
       }
       setConfirmAction(null);
       React.startTransition(() => {
@@ -228,7 +230,7 @@ export function TripDetailView({
 
   async function handleToggleMemberStatus(
     userId: string,
-    nextStatus: "ACTIVE" | "INACTIVE"
+    nextStatus: "ACTIVE" | "INACTIVE",
   ) {
     const res = await fetch(`/api/trips/${trip.id}/members`, {
       method: "PATCH",
@@ -241,545 +243,343 @@ export function TripDetailView({
       return;
     }
     toast.success(
-      nextStatus === "ACTIVE" ? "Member reactivated" : "Member deactivated"
+      nextStatus === "ACTIVE"
+        ? "Added back to the trip"
+        : "Removed from the trip",
     );
     React.startTransition(() => {
       router.refresh();
     });
   }
 
-  const budgetPct =
-    trip.budgetMinor && trip.budgetMinor > 0
-      ? Math.min(
-          100,
-          Math.round((ledger.totalExpenditureMinor / trip.budgetMinor) * 100)
-        )
-      : null;
+  const film = React.useMemo(() => buildTripFilm(data), [data]);
+
+  async function handleShare() {
+    const text = buildTripSummary(data);
+    // Phones get their own share sheet; everywhere else goes to WhatsApp
+    if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ text });
+      } catch {
+        // Closing the share sheet rejects too, and needs no message
+      }
+      return;
+    }
+    window.open(whatsAppShareUrl(text), "_blank", "noopener,noreferrer");
+  }
+
+  function startEditing(exp: TripWithLedger["expenses"][number]) {
+    setEditingExpense({
+      id: exp.id,
+      tripId: trip.id,
+      title: exp.title,
+      description: exp.description,
+      amountMinor: exp.amountMinor,
+      currency: exp.currency,
+      category: exp.category,
+      splitMethod: exp.splitMethod as SplitMethodType,
+      expenseDate: new Date(exp.expenseDate).toISOString().slice(0, 10),
+      receiptUrl: exp.receiptUrl,
+      payers: exp.payers.map((p) => ({
+        userId: p.userId,
+        amountPaidMinor: p.amountPaidMinor,
+      })),
+      splits: exp.splits.map((s) => ({
+        userId: s.userId,
+        amountOwedMinor: s.amountOwedMinor,
+        percentageBps: s.percentageBps,
+      })),
+    });
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-              {trip.name}
-            </h1>
-            {trip.isArchived && <Badge>Archived</Badge>}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5 text-slate-400" />
-              {trip.destination}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5 text-slate-400" />
-              {formatDateRange(trip.startDate, trip.endDate)}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Users className="h-3.5 w-3.5 text-slate-400" />
-              {activeMembers.length} active {memberWord}
-            </span>
-          </div>
-          {trip.description && (
-            <p className="mt-2 text-xs text-slate-600 max-w-2xl">
-              {trip.description}
-            </p>
-          )}
-        </div>
-
-        <Link href={`/expenses/new?tripId=${trip.id}`}>
-          <Button>
-            <Plus className="h-4 w-4" />
-            Add Expense
-          </Button>
-        </Link>
-      </div>
-
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-xs font-medium text-slate-500">
-              Total Expenditure
-            </p>
-            <p className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-              {formatMinorCurrency(ledger.totalExpenditureMinor, trip.currency)}
-            </p>
-            {budgetPct !== null && trip.budgetMinor && (
-              <div className="mt-2.5 space-y-1">
-                <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
-                  <span>Budget {formatMinorCurrency(trip.budgetMinor, trip.currency)}</span>
-                  <span>{budgetPct}%</span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className={cn(
-                      "h-full rounded-full",
-                      budgetPct >= 95 ? "bg-rose-500" : "bg-indigo-600"
-                    )}
-                    style={{ width: `${budgetPct}%` }}
-                  />
-                </div>
-              </div>
+    <div className="space-y-7">
+      <PageHeader
+        title={
+          <span className="inline-flex flex-wrap items-center gap-x-3 break-words">
+            {trip.name}
+            {trip.isArchived && <Badge variant="outline">Archived</Badge>}
+          </span>
+        }
+        description={`${trip.destination}, ${formatDateRange(trip.startDate, trip.endDate)}`}
+        action={
+          <div className="flex flex-wrap gap-2.5">
+            {film && (
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => setFilmOpen(true)}
+              >
+                <Clapperboard className="h-5 w-5" aria-hidden="true" />
+                Watch trip film
+              </Button>
             )}
-          </CardContent>
-        </Card>
+            {!trip.isArchived && (
+              <Button asChild size="lg">
+                <Link href={`/expenses/new?tripId=${trip.id}`}>
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                  Add expense
+                </Link>
+              </Button>
+            )}
+          </div>
+        }
+      />
+      {trip.description && (
+        <p className="-mt-4 max-w-prose whitespace-pre-line text-sm">
+          {trip.description}
+        </p>
+      )}
 
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-xs font-medium text-slate-500">My Net Balance</p>
-            <p
-              className={cn(
-                "mt-1.5 text-2xl font-semibold tracking-tight tabular-nums",
-                myBalance > 0
-                  ? "text-emerald-600"
-                  : myBalance < 0
-                    ? "text-rose-600"
-                    : "text-slate-900"
-              )}
-            >
-              {myBalance === 0
-                ? "Settled"
-                : formatMinorCurrency(myBalance, trip.currency, {
-                    showSign: true,
-                  })}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
+      <Signboard aria-label="Trip summary">
+        <div className="grid gap-x-12 gap-y-6 md:grid-cols-2">
+          <div>
+            <p className="text-lg font-bold text-white/90">
               {myBalance > 0
-                ? "Friends owe you"
+                ? "You get back"
                 : myBalance < 0
-                  ? "You owe friends"
-                  : "All squared up"}
+                  ? "You need to pay"
+                  : "Your balance"}
             </p>
-          </CardContent>
-        </Card>
+            <p className="text-5xl font-black leading-none tracking-tight tabular-nums sm:text-6xl">
+              {myBalance === 0
+                ? "Settled up"
+                : formatMinorCurrency(Math.abs(myBalance), trip.currency)}
+            </p>
+          </div>
+          <dl className="space-y-2 border-t-2 border-white/30 pt-5 text-lg md:border-l-2 md:border-t-0 md:pl-10 md:pt-0">
+            <SignFact label="Trip total">
+              {formatMinorCurrency(ledger.totalExpenditureMinor, trip.currency)}
+            </SignFact>
+            {trip.budgetMinor ? (
+              <SignFact
+                label={
+                  ledger.totalExpenditureMinor > trip.budgetMinor
+                    ? "Over budget by"
+                    : "Budget left"
+                }
+              >
+                {formatMinorCurrency(
+                  Math.abs(trip.budgetMinor - ledger.totalExpenditureMinor),
+                  trip.currency,
+                )}
+              </SignFact>
+            ) : null}
+            <SignFact label="Your share">
+              {formatMinorCurrency(
+                balanceByUserId.get(currentUserId)?.totalShareMinor ?? 0,
+                trip.currency,
+              )}
+            </SignFact>
+          </dl>
+        </div>
+      </Signboard>
 
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-xs font-medium text-slate-500">
-              Pending Transfers
-            </p>
-            <p className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-              {ledger.suggestedTransfers.length}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {ledger.suggestedTransfers.length === 0
-                ? "Everything settled"
-                : "Simplified settlements"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Tabs */}
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as TabKey)}
-        className="w-full"
+        className="space-y-6"
       >
-        <TabsList className="flex flex-wrap h-auto w-full sm:w-auto justify-start">
-          <TabsTrigger value="expenses">
-            <Receipt className="h-3.5 w-3.5" />
-            Expenses ({expenses.length})
-          </TabsTrigger>
-          <TabsTrigger value="balances">
-            <Scale className="h-3.5 w-3.5" />
-            Balances
-          </TabsTrigger>
-          <TabsTrigger value="settlements">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Settlements ({ledger.suggestedTransfers.length})
-          </TabsTrigger>
-          <TabsTrigger value="members">
-            <Users className="h-3.5 w-3.5" />
-            Members ({activeMembers.length})
-          </TabsTrigger>
-          <TabsTrigger value="activity">
-            <History className="h-3.5 w-3.5" />
-            Audit Log
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+          <TabsList>
+            <TabsTrigger value="expenses">Expenses</TabsTrigger>
+            <TabsTrigger value="balances">Balances</TabsTrigger>
+            <TabsTrigger value="settlements">
+              Settle up
+              {ledger.suggestedTransfers.length > 0 && (
+                <span className="rounded-md bg-primary px-1.5 text-xs font-bold leading-5 text-primary-foreground">
+                  {ledger.suggestedTransfers.length}
+                </span>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="members">People</TabsTrigger>
+            <TabsTrigger value="activity">Activity</TabsTrigger>
+          </TabsList>
+        </div>
 
-      {/* Expenses Tab */}
-      {activeTab === "expenses" && (
-        <div className="space-y-3">
+        <TabsContent value="expenses">
           {expenses.length === 0 ? (
             <EmptyState
-              icon={Receipt}
-              title="No expenses yet"
-              description="Add the first hotel, meal, cab, or activity expense for this trip."
+              title="The road starts here"
+              description="Add the first hotel, meal or cab, and everyone's balance updates straight away."
               action={
-                <Link href={`/expenses/new?tripId=${trip.id}`}>
-                  <Button>
-                    <Plus className="h-4 w-4" />
-                    Add Expense
+                !trip.isArchived && (
+                  <Button asChild>
+                    <Link href={`/expenses/new?tripId=${trip.id}`}>
+                      Add expense
+                    </Link>
                   </Button>
-                </Link>
+                )
               }
             />
           ) : (
-            expenses.map((exp) => {
-              const cat = getCategoryMeta(exp.category);
-              const CatIcon = cat.icon;
-              const paidBySummary = exp.payers
-                .map((p) =>
-                  exp.payers.length > 1
-                    ? `${p.user.name} (${formatMinorCurrency(p.amountPaidMinor, exp.currency)})`
-                    : p.user.name
-                )
-                .join(", ");
-
-              return (
-                <Card key={exp.id} className="hover:border-slate-300 transition-colors">
-                  <CardContent className="py-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        <div
-                          className={cn(
-                            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                            cat.color
-                          )}
-                        >
-                          <CatIcon className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-semibold text-slate-900 truncate">
-                              {exp.title}
-                            </p>
-                            <Badge variant="outline">{exp.splitMethod}</Badge>
-                          </div>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            Paid by{" "}
-                            <span className="font-medium text-slate-700">
-                              {paidBySummary}
-                            </span>{" "}
-                            · {formatShortDate(exp.expenseDate)} ·{" "}
-                            {exp.participants.length} participants
-                          </p>
-                          {exp.description && (
-                            <p className="mt-1 text-xs text-slate-500">
-                              {exp.description}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                        <div className="text-left sm:text-right">
-                          <p className="text-sm font-semibold text-slate-900 tabular-nums">
-                            {formatMinorCurrency(exp.amountMinor, exp.currency)}
-                          </p>
-                          <p className="text-[11px] text-slate-400">
-                            {cat.label}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Edit expense"
-                            onClick={() =>
-                              setEditingExpense({
-                                id: exp.id,
-                                tripId: trip.id,
-                                title: exp.title,
-                                description: exp.description,
-                                amountMinor: exp.amountMinor,
-                                currency: exp.currency,
-                                category: exp.category,
-                                splitMethod: exp.splitMethod as SplitMethodType,
-                                expenseDate: new Date(exp.expenseDate)
-                                  .toISOString()
-                                  .slice(0, 10),
-                                receiptUrl: exp.receiptUrl,
-                                payers: exp.payers.map((p) => ({
-                                  userId: p.userId,
-                                  amountPaidMinor: p.amountPaidMinor,
-                                })),
-                                splits: exp.splits.map((s) => ({
-                                  userId: s.userId,
-                                  amountOwedMinor: s.amountOwedMinor,
-                                  percentageBps: s.percentageBps,
-                                })),
-                              })
-                            }
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          {isOwner && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Delete expense"
-                              onClick={() => handleDeleteExpense(exp.id)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })
+            <ExpenseRoad
+              expenses={expenses}
+              trip={trip}
+              currentUserId={currentUserId}
+              canDelete={isOwner}
+              onEdit={startEditing}
+              onDelete={handleDeleteExpense}
+            />
           )}
-        </div>
-      )}
+        </TabsContent>
 
-      {/* Balances Tab */}
-      {activeTab === "balances" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Individual Balances</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {ledger.balances.map((b) => (
-              <div
-                key={b.userId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/50 px-4 py-3"
-              >
-                <div className="flex items-center gap-3">
-                  <Avatar name={b.name} avatarUrl={b.avatarUrl} size="sm" />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">
-                        {b.name}
-                      </span>
-                      {b.status === "INACTIVE" && (
-                        <Badge variant="outline">Inactive</Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-500 tabular-nums">
-                      Paid {formatMinorCurrency(b.totalPaidMinor, trip.currency)}{" "}
-                      · Share{" "}
-                      {formatMinorCurrency(b.totalShareMinor, trip.currency)}
-                    </p>
-                  </div>
-                </div>
-
-                <Badge
-                  variant={
-                    b.netBalanceMinor > 0
-                      ? "positive"
-                      : b.netBalanceMinor < 0
-                        ? "negative"
-                        : "default"
-                  }
-                  className="text-xs px-2.5 py-1 tabular-nums"
-                >
-                  {b.netBalanceMinor === 0
-                    ? "Settled"
-                    : b.netBalanceMinor > 0
-                      ? `Gets back ${formatMinorCurrency(b.netBalanceMinor, trip.currency)}`
-                      : `Owes ${formatMinorCurrency(Math.abs(b.netBalanceMinor), trip.currency)}`}
-                </Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Settlements Tab */}
-      {activeTab === "settlements" && (
-        <div className="space-y-6">
+        <TabsContent value="balances">
           <Card>
             <CardHeader>
-              <CardTitle>Recommended Transfers</CardTitle>
+              <CardTitle>Who&apos;s ahead, who&apos;s behind</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {ledger.suggestedTransfers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-                  All balances in this trip are completely settled!
-                </div>
-              ) : (
-                ledger.suggestedTransfers.map((t, i) => {
+            <CardContent>
+              <BalanceChart
+                balances={ledger.balances}
+                currency={trip.currency}
+                currentUserId={currentUserId}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="settlements" className="space-y-6">
+          <Card>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle>
+                  {ledger.suggestedTransfers.length === 0
+                    ? "Road clear. All settled."
+                    : ledger.suggestedTransfers.length === 1
+                      ? "One payment settles this trip"
+                      : `${ledger.suggestedTransfers.length} payments settle this trip`}
+                </CardTitle>
+                {ledger.suggestedTransfers.length === 0 && (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Nobody owes anybody on this trip.
+                  </p>
+                )}
+              </div>
+              {expenses.length > 0 && (
+                <Button variant="outline" onClick={handleShare}>
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  Share hisab
+                </Button>
+              )}
+            </CardHeader>
+            {ledger.suggestedTransfers.length > 0 && (
+              <CardContent className="divide-y divide-border">
+                {ledger.suggestedTransfers.map((t) => {
                   const from = balanceByUserId.get(t.fromUserId);
                   const to = balanceByUserId.get(t.toUserId);
                   if (!from || !to) return null;
-
+                  const fromUser = {
+                    id: from.userId,
+                    name: from.name,
+                    avatarUrl: from.avatarUrl,
+                  };
+                  const toUser = {
+                    id: to.userId,
+                    name: to.name,
+                    avatarUrl: to.avatarUrl,
+                  };
                   return (
-                    <div
-                      key={`${t.fromUserId}-${t.toUserId}-${i}`}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3"
-                    >
-                      <div className="flex items-center gap-2.5 text-sm">
-                        <Avatar
-                          name={from.name}
-                          avatarUrl={from.avatarUrl}
-                          size="xs"
-                        />
-                        <span className="font-semibold text-slate-900">
-                          {from.name}
-                        </span>
-                        <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                        <Avatar
-                          name={to.name}
-                          avatarUrl={to.avatarUrl}
-                          size="xs"
-                        />
-                        <span className="font-semibold text-slate-900">
-                          {to.name}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-semibold text-indigo-700 tabular-nums">
-                          {formatMinorCurrency(t.amountMinor, trip.currency)}
-                        </span>
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            setSettleTarget({
-                              tripId: trip.id,
-                              tripName: trip.name,
-                              currency: trip.currency,
-                              fromUser: {
-                                id: from.userId,
-                                name: from.name,
-                                avatarUrl: from.avatarUrl,
-                              },
-                              toUser: {
-                                id: to.userId,
-                                name: to.name,
-                                avatarUrl: to.avatarUrl,
-                              },
-                              suggestedAmountMinor: t.amountMinor,
-                            })
-                          }
-                        >
-                          Mark as Paid
-                        </Button>
-                      </div>
-                    </div>
+                    <TransferRow
+                      key={`${t.fromUserId}-${t.toUserId}`}
+                      from={fromUser}
+                      to={toUser}
+                      currentUserId={currentUserId}
+                      amountMinor={t.amountMinor}
+                      currency={trip.currency}
+                      onSettle={() =>
+                        setSettleTarget({
+                          tripId: trip.id,
+                          tripName: trip.name,
+                          currency: trip.currency,
+                          fromUser,
+                          toUser,
+                          suggestedAmountMinor: t.amountMinor,
+                        })
+                      }
+                    />
                   );
-                })
-              )}
-            </CardContent>
+                })}
+              </CardContent>
+            )}
           </Card>
 
           {settlements.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Settlement History</CardTitle>
+                <CardTitle>Payments so far</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2.5">
-                {settlements.map((s) => (
-                  <div
-                    key={s.id}
-                    className={cn(
-                      "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 px-4 py-3",
-                      s.status === "REVERSED" ? "opacity-55 bg-slate-50" : "bg-white"
-                    )}
-                  >
-                    <div>
-                      <p className="text-xs font-medium text-slate-900">
-                        {s.fromUser.name} paid {s.toUser.name}{" "}
-                        <span className="font-semibold tabular-nums">
-                          {formatMinorCurrency(s.amountMinor, s.currency)}
-                        </span>
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {formatShortDate(s.settledAt)}
-                        {s.note ? ` · ${s.note}` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={
-                          s.status === "COMPLETED" ? "positive" : "outline"
-                        }
-                      >
-                        {s.status}
-                      </Badge>
-                      {s.status === "COMPLETED" && isOwner && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleReverseSettlement(s.id)}
-                          title="Reverse settlement"
-                        >
-                          <Undo2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+              <CardContent>
+                <SettlementHistory
+                  items={settlements}
+                  currentUserId={currentUserId}
+                  canReverse={() => isOwner}
+                  onReverse={(s) => handleReverseSettlement(s.id)}
+                />
               </CardContent>
             </Card>
           )}
-        </div>
-      )}
+        </TabsContent>
 
-      {/* Members Tab */}
-      {activeTab === "members" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <TabsContent
+          value="members"
+          className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2"
+        >
           <Card>
             <CardHeader>
               <CardTitle>
-                Trip Members ({ledger.balances.length})
+                {activeMembers.length}{" "}
+                {activeMembers.length === 1 ? "person" : "people"} on this trip
               </CardTitle>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {activeMembers.length} active
-                {inactiveCount > 0 ? ` · ${inactiveCount} inactive` : ""}
-              </p>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="divide-y divide-border">
               {ledger.balances.map((m) => (
                 <div
                   key={m.userId}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3.5 py-2.5"
+                  className="flex min-h-16 items-center justify-between gap-3 py-2.5"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Avatar name={m.name} avatarUrl={m.avatarUrl} size="sm" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">
+                      <p className="truncate font-semibold">
                         {m.name}
                         {m.userId === currentUserId && (
-                          <span className="ml-1.5 text-xs font-normal text-slate-400">
+                          <span className="ml-1.5 text-sm font-normal text-muted-foreground">
                             (you)
                           </span>
                         )}
                       </p>
-                      <p className="truncate text-xs text-slate-500">
+                      <p className="truncate text-sm text-muted-foreground">
                         {m.username && `@${m.username}`}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {m.userId === trip.createdById && (
-                      <Badge variant="outline">Owner</Badge>
+                    {m.userId === trip.createdById && <Badge>Organiser</Badge>}
+                    {m.status === "INACTIVE" && (
+                      <Badge variant="outline">Left</Badge>
                     )}
-                    <Badge
-                      variant={m.status === "ACTIVE" ? "positive" : "outline"}
-                    >
-                      {m.status}
-                    </Badge>
                     {m.userId !== trip.createdById &&
                       (isOwner || m.userId === currentUserId) && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          handleToggleMemberStatus(
-                            m.userId,
-                            m.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"
-                          )
-                        }
-                      >
-                        {m.userId === currentUserId
-                          ? m.status === "ACTIVE"
-                            ? "Leave"
-                            : "Rejoin"
-                          : m.status === "ACTIVE"
-                            ? "Deactivate"
-                            : "Reactivate"}
-                      </Button>
-                    )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            handleToggleMemberStatus(
+                              m.userId,
+                              m.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+                            )
+                          }
+                        >
+                          {m.userId === currentUserId
+                            ? m.status === "ACTIVE"
+                              ? "Leave"
+                              : "Rejoin"
+                            : m.status === "ACTIVE"
+                              ? "Remove"
+                              : "Add back"}
+                        </Button>
+                      )}
                   </div>
                 </div>
               ))}
@@ -788,16 +588,16 @@ export function TripDetailView({
 
           <Card>
             <CardHeader>
-              <CardTitle>Add or Invite Friends</CardTitle>
+              <CardTitle>Add friends</CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
               {memberMsg && (
                 <div
                   className={cn(
-                    "rounded-lg border px-3 py-2 text-xs font-medium",
+                    "rounded-lg border px-3 py-2 text-sm font-medium",
                     memberMsg.type === "success"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : "border-rose-200 bg-rose-50 text-rose-700"
+                      ? "border-positive/25 bg-positive/10 text-positive"
+                      : "border-negative/25 bg-negative/8 text-negative",
                   )}
                 >
                   {memberMsg.text}
@@ -818,9 +618,7 @@ export function TripDetailView({
               )}
 
               <form onSubmit={handleAddMember} className="space-y-2.5">
-                <p className="text-xs text-slate-500">
-                  Add an existing Put Hisab friend by username:
-                </p>
+                <Label htmlFor="friend-username">Their username</Label>
                 <div className="flex gap-2">
                   <Input
                     required
@@ -830,7 +628,7 @@ export function TripDetailView({
                     placeholder="friend_username"
                     value={friendUsername}
                     onChange={(e) => setFriendUsername(e.target.value)}
-                    aria-label="Friend's username"
+                    id="friend-username"
                   />
                   <Button type="submit" loading={addingMember}>
                     <UserPlus className="h-4 w-4" />
@@ -839,9 +637,10 @@ export function TripDetailView({
                 </div>
               </form>
 
-              <div className="border-t border-slate-100 pt-4 space-y-2.5">
-                <p className="text-xs text-slate-500">
-                  Or generate a secure 7-day invitation link:
+              <div className="border-t border-border pt-4 space-y-2.5">
+                <p className="text-sm text-muted-foreground">
+                  Not on Put Hisab yet? Send a link they can use to join. It
+                  works for 7 days.
                 </p>
                 <Button
                   type="button"
@@ -850,14 +649,16 @@ export function TripDetailView({
                   loading={generatingInvite}
                 >
                   <Link2 className="h-4 w-4" />
-                  {generatingInvite ? "Generating…" : "Generate Invite Link"}
+                  Create invite link
                 </Button>
                 {inviteUrl && (
-                  <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/60 p-2">
                     <input
                       readOnly
                       value={inviteUrl}
-                      className="flex-1 bg-transparent text-xs text-slate-700 outline-none"
+                      aria-label="Invite link"
+                      onFocus={(e) => e.target.select()}
+                      className="min-w-0 flex-1 bg-transparent text-sm outline-none"
                     />
                     <Button
                       type="button"
@@ -879,36 +680,45 @@ export function TripDetailView({
               </div>
             </CardContent>
           </Card>
-        </div>
-      )}
+        </TabsContent>
 
-      {/* Activity Audit Log Tab */}
-      {activeTab === "activity" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Financial Audit Trail</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {activityLogs.map((log) => (
-              <div
-                key={log.id}
-                className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2.5 last:border-0 last:pb-0"
-              >
-                <p className="text-xs text-slate-700">{log.summary}</p>
-                <span className="text-[11px] text-slate-400 shrink-0">
-                  {formatShortDate(log.createdAt)}
-                </span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <TabsContent value="activity">
+          <Card>
+            <CardHeader>
+              <CardTitle>Everything that changed</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y divide-border">
+                {activityLogs.map((log) => (
+                  <li
+                    key={log.id}
+                    className="flex items-baseline justify-between gap-4 py-3 first:pt-0 last:pb-0"
+                  >
+                    <p className="min-w-0 break-words">{log.summary}</p>
+                    <span className="shrink-0 text-sm text-muted-foreground">
+                      {formatShortDate(log.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {film && (
+        <TripFilmDialog
+          film={film}
+          open={filmOpen}
+          onClose={() => setFilmOpen(false)}
+        />
       )}
 
       {/* Edit Expense Dialog */}
       <Dialog
         open={Boolean(editingExpense)}
         onClose={() => setEditingExpense(null)}
-        title="Edit Expense"
+        title="Edit expense"
         className="sm:max-w-2xl"
       >
         {editingExpense && (
@@ -961,14 +771,31 @@ export function TripDetailView({
           </Button>
           <Button
             type="button"
-            variant="danger"
+            variant="destructive"
             onClick={executeConfirmedAction}
             loading={confirmBusy}
           >
-            {confirmBusy ? "Working..." : "Confirm"}
+            {confirmAction?.type === "deleteExpense"
+              ? "Delete expense"
+              : "Reverse payment"}
           </Button>
         </div>
       </Dialog>
+    </div>
+  );
+}
+
+function SignFact({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-white/90">{label}</dt>
+      <dd className="text-xl font-extrabold tabular-nums">{children}</dd>
     </div>
   );
 }

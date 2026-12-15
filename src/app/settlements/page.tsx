@@ -8,6 +8,7 @@ async function SettlementsContent({ userId }: { userId: string }) {
 
   return (
     <SettlementsView
+      currentUserId={userId}
       outstandingTransfers={summary.outstandingTransfers}
       history={summary.recentSettlements}
     />

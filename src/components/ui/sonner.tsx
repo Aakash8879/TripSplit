@@ -6,13 +6,14 @@ export function Toaster({ ...props }: ToasterProps) {
   return (
     <Sonner
       theme="light"
-      position="bottom-right"
+      // Keeps clear of the phone navigation and the save bar
+      position="top-center"
       richColors
       toastOptions={{
         classNames: {
           toast:
-            "rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg text-xs font-medium",
-          description: "text-slate-500 text-xs",
+            "rounded-xl border border-border bg-card text-foreground shadow-lg text-sm font-medium",
+          description: "text-muted-foreground text-sm",
         },
       }}
       {...props}

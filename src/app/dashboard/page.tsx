@@ -10,7 +10,9 @@ async function DashboardContent({
   userName: string;
 }) {
   const summary = await getUserDashboardSummary(userId);
-  return <DashboardView userName={userName} summary={summary} />;
+  return (
+    <DashboardView userId={userId} userName={userName} summary={summary} />
+  );
 }
 
 export default function DashboardPage() {

@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { NewExpenseSkeleton } from "@/components/layout/page-skeletons";
@@ -10,6 +9,7 @@ import {
 } from "@/components/expenses/expense-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 
 async function NewExpenseContent({
   userId,
@@ -58,13 +58,12 @@ async function NewExpenseContent({
   if (trips.length === 0) {
     return (
       <EmptyState
-        icon={MapPin}
         title="No active trips yet"
-        description="Create a trip first and add your friends before logging expenses."
+        description="Create a trip and add your friends first. Then you can split bills with them."
         action={
-          <Link href="/trips">
-            <Button>Go to My Trips</Button>
-          </Link>
+          <Button asChild>
+            <Link href="/trips">Go to trips</Link>
+          </Button>
         }
       />
     );
@@ -88,19 +87,12 @@ export default function NewExpensePage({
     <AuthenticatedShell fallback={<NewExpenseSkeleton />}>
       {(user) => (
         <div className="max-w-3xl mx-auto space-y-6">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-              Add Expense
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Record who paid and how the expense should be split.
-            </p>
-          </div>
+          <PageHeader title="Add expense" />
           <Suspense
             fallback={
               <div className="space-y-6" aria-busy="true">
-                <div className="h-56 rounded-xl border border-slate-200 bg-white animate-pulse" />
-                <div className="h-40 rounded-xl border border-slate-200 bg-white animate-pulse" />
+                <div className="h-56 rounded-xl border border-border bg-card animate-pulse" />
+                <div className="h-40 rounded-xl border border-border bg-card animate-pulse" />
               </div>
             }
           >

@@ -9,9 +9,9 @@ interface AvatarProps {
 }
 
 const sizeClasses: Record<NonNullable<AvatarProps["size"]>, string> = {
-  xs: "h-6 w-6 text-[10px]",
-  sm: "h-8 w-8 text-xs",
-  md: "h-9 w-9 text-xs",
+  xs: "h-7 w-7 text-xs",
+  sm: "h-9 w-9 text-sm",
+  md: "h-10 w-10 text-sm",
   lg: "h-11 w-11 text-sm",
 };
 
@@ -28,9 +28,9 @@ export function Avatar({
         src={avatarUrl}
         alt={name}
         className={cn(
-          "rounded-full object-cover border border-slate-200 shrink-0",
+          "rounded-full object-cover shrink-0",
           sizeClasses[size],
-          className
+          className,
         )}
       />
     );
@@ -39,10 +39,10 @@ export function Avatar({
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center rounded-full border font-semibold shrink-0 select-none",
+        "inline-flex items-center justify-center rounded-full font-bold shrink-0 select-none",
         sizeClasses[size],
         getAvatarColorClass(name),
-        className
+        className,
       )}
       title={name}
     >

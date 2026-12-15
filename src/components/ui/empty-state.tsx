@@ -1,9 +1,8 @@
 import * as React from "react";
-import { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MilestoneIcon } from "@/components/brand/brand-mark";
 
 interface EmptyStateProps {
-  icon: LucideIcon;
   title: string;
   description: string;
   action?: React.ReactNode;
@@ -11,7 +10,6 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({
-  icon: Icon,
   title,
   description,
   action,
@@ -20,18 +18,24 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center",
-        className
+        "overflow-hidden rounded-2xl border border-border bg-card text-center",
+        className,
       )}
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-        <Icon className="h-5 w-5" />
+      <div className="px-6 pb-8 pt-10">
+        <h3 className="text-xl font-bold">{title}</h3>
+        <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
+          {description}
+        </p>
+        {action && <div className="mt-5 flex justify-center">{action}</div>}
       </div>
-      <h3 className="mt-3.5 text-sm font-semibold text-slate-900">{title}</h3>
-      <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
-        {description}
-      </p>
-      {action && <div className="mt-5">{action}</div>}
+      {/* An open road with the first milestone still to reach */}
+      <div aria-hidden="true">
+        <MilestoneIcon className="mx-auto h-12 drop-shadow-[0_0_1px_var(--road)]" />
+        <div className="flex h-9 items-center bg-road px-4">
+          <div className="lane-x h-1 w-full text-white/80" />
+        </div>
+      </div>
     </div>
   );
 }

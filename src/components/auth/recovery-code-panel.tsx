@@ -49,8 +49,8 @@ export function RecoveryCodePanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
-        <p className="select-all whitespace-nowrap font-mono text-lg font-semibold text-slate-900">
+      <div className="rounded-xl border border-border bg-muted/60 p-4 text-center">
+        <p className="select-all whitespace-nowrap font-mono text-lg font-semibold text-foreground">
           {code}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2">
@@ -67,19 +67,22 @@ export function RecoveryCodePanel({
             Download
           </Button>
         </div>
-        <p role="status" className="text-xs text-slate-600 not-empty:mt-3">
+        <p
+          role="status"
+          className="text-xs text-muted-foreground not-empty:mt-3"
+        >
           {copyState === "failed"
             ? "Couldn't copy. Select the code and copy it yourself."
             : null}
         </p>
       </div>
 
-      <label className="flex cursor-pointer items-start gap-2.5 text-sm text-slate-700">
+      <label className="flex cursor-pointer items-start gap-2.5 text-sm text-foreground">
         <input
           type="checkbox"
           checked={saved}
           onChange={(e) => setSaved(e.target.checked)}
-          className="mt-0.5 h-4 w-4 accent-indigo-600"
+          className="mt-0.5 h-4 w-4 accent-sign"
         />
         I&apos;ve saved this code somewhere safe
       </label>

@@ -1,22 +1,38 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+// Overpass descends from Highway Gothic, the lettering on road signs. This is a
+// subset of the variable font that keeps ₹ and the other currency symbols.
+const overpass = localFont({
+  src: "./fonts/Overpass-Variable.woff2",
+  variable: "--font-overpass",
+  weight: "400 900",
+  display: "swap",
+  // The font's own metrics sit text too high inside buttons and badges
+  declarations: [
+    { prop: "ascent-override", value: "98%" },
+    { prop: "descent-override", value: "28%" },
+  ],
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Only used for recovery codes
+  preload: false,
 });
 
 export const metadata: Metadata = {
-  title: "Put Hisab — Group Expense Splitting",
+  title: "Put Hisab: split trip expenses with friends",
   description:
-    "Private group expense-splitting and settlement ledger for friends on trips.",
+    "Add what everyone spent on a trip and see exactly who should pay whom.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#222926",
 };
 
 export default function RootLayout({
@@ -27,9 +43,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${overpass.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-slate-50 text-slate-900">
+      <body className="min-h-full">
         {children}
         <Toaster />
       </body>

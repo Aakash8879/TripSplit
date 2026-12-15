@@ -6,8 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-interface FormFieldProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "id"> {
+interface FormFieldProps extends Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  "id"
+> {
+  /** Used as the field name; the DOM id is made unique from it */
   id: string;
   label: string;
   error?: string;
@@ -17,7 +20,7 @@ interface FormFieldProps
 }
 
 export function FormField({
-  id,
+  id: name,
   label,
   error,
   hint,
@@ -27,6 +30,8 @@ export function FormField({
   ...props
 }: FormFieldProps) {
   const [visible, setVisible] = React.useState(false);
+  // Next.js keeps hidden pages in the document, so a plain id could clash
+  const id = `${React.useId()}-${name}`;
   const isPassword = type === "password";
   const messageId = `${id}-message`;
   const message = error ?? hint;
@@ -42,7 +47,7 @@ export function FormField({
       <div className="relative">
         <Input
           id={id}
-          name={id}
+          name={name}
           type={isPassword && visible ? "text" : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={message ? messageId : undefined}
@@ -51,8 +56,8 @@ export function FormField({
             "h-11 text-base sm:text-sm",
             isPassword && "pr-11",
             error &&
-              "border-rose-400 focus-visible:border-rose-500 focus-visible:ring-rose-500/20",
-            className
+              "border-negative focus-visible:border-negative focus-visible:ring-negative/20",
+            className,
           )}
           {...props}
         />
@@ -61,7 +66,7 @@ export function FormField({
             type="button"
             onClick={() => setVisible((v) => !v)}
             aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
-            className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center rounded-lg text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
+            className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sign/40"
           >
             {visible ? (
               <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -74,7 +79,10 @@ export function FormField({
       {message && (
         <p
           id={messageId}
-          className={cn("text-xs", error ? "text-rose-600" : "text-slate-500")}
+          className={cn(
+            "text-xs",
+            error ? "text-negative" : "text-muted-foreground",
+          )}
         >
           {message}
         </p>
@@ -88,7 +96,7 @@ export function FormError({ children }: { children: React.ReactNode }) {
   return (
     <div role="alert" className="empty:hidden">
       {children && (
-        <p className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+        <p className="rounded-lg border border-negative/25 bg-negative/8 px-3.5 py-2.5 text-sm text-negative">
           {children}
         </p>
       )}
@@ -99,7 +107,7 @@ export function FormError({ children }: { children: React.ReactNode }) {
 /** Moves focus to the first field with an error so keyboard users land on it. */
 export function focusFirstError(
   form: HTMLFormElement,
-  errors: Record<string, string>
+  errors: Record<string, string>,
 ) {
   for (const element of Array.from(form.elements)) {
     if (element instanceof HTMLInputElement && errors[element.name]) {

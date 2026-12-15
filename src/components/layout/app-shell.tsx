@@ -2,31 +2,48 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   MapPin,
-  PlusCircle,
+  Plus,
   Scale,
   ArrowLeftRight,
   LogOut,
-  Compass,
   KeyRound,
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BrandMark, MilestoneIcon } from "@/components/brand/brand-mark";
 import { Avatar } from "@/components/ui/avatar";
 import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
 import { Button } from "@/components/ui/button";
+import { loadPage } from "@/lib/load-page";
+import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
 import type { AuthenticatedUser } from "@/lib/auth";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/trips", label: "My Trips", icon: MapPin },
-  { href: "/expenses/new", label: "Add Expense", icon: PlusCircle },
-  { href: "/balances", label: "Balances", icon: Scale },
-  { href: "/settlements", label: "Settlements", icon: ArrowLeftRight },
+  {
+    href: "/dashboard",
+    label: "Home",
+    shortLabel: "Home",
+    icon: LayoutDashboard,
+  },
+  { href: "/trips", label: "Trips", shortLabel: "Trips", icon: MapPin },
+  {
+    href: "/expenses/new",
+    label: "Add expense",
+    shortLabel: "Add",
+    icon: Plus,
+  },
+  { href: "/balances", label: "Balances", shortLabel: "Balances", icon: Scale },
+  {
+    href: "/settlements",
+    label: "Settle up",
+    shortLabel: "Settle",
+    icon: ArrowLeftRight,
+  },
 ];
 
 export function AppShell({
@@ -37,7 +54,6 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [recoveryOpen, setRecoveryOpen] = React.useState(false);
 
@@ -45,142 +61,102 @@ export function AppShell({
     setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
-      router.refresh();
-    } finally {
+      loadPage("/login");
+    } catch {
+      toast.error("Could not sign out. Check your connection and try again.");
       setLoggingOut(false);
     }
   }
 
-  return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      <NavigationProgress />
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/90 bg-white">
-        <div className="flex h-16 items-center gap-2.5 px-5 border-b border-slate-100">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-            <Compass className="h-4 w-4" />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold tracking-tight text-slate-900">
-              Put Hisab
-            </span>
-            <span className="text-[11px] text-slate-400 leading-none">
-              Group Ledger
-            </span>
-          </div>
-        </div>
+  const isActive = (href: string) =>
+    pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              pathname === item.href ||
-              (item.href !== "/dashboard" && pathname.startsWith(item.href));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-indigo-50 text-indigo-700"
-                    : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
-                )}
-              >
-                <Icon
-                  className={cn(
-                    "h-4 w-4 shrink-0",
-                    active ? "text-indigo-600" : "text-slate-400"
-                  )}
-                />
-                {item.label}
-              </Link>
-            );
-          })}
+  return (
+    <div className="flex min-h-screen flex-col lg:flex-row">
+      <NavigationProgress />
+      <a
+        href="#content"
+        className="sr-only z-50 rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
+        Skip to content
+      </a>
+
+      {/* Desktop sidebar: the road, with a milestone beside the page you're on */}
+      <aside className="hidden bg-road text-road-foreground lg:fixed lg:inset-y-0 lg:flex lg:w-60 lg:flex-col">
+        <Link
+          href="/dashboard"
+          className="flex h-20 items-center px-6 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
+        >
+          <BrandMark />
+        </Link>
+
+        <nav aria-label="Main" className="relative flex-1 pl-6 pr-4 pt-2">
+          <span
+            aria-hidden="true"
+            className="lane-y absolute bottom-6 left-[2.15rem] top-3 w-[3px] text-white/30"
+          />
+          <ul className="relative space-y-1.5">
+            {NAV_ITEMS.map((item) => {
+              const active = isActive(item.href);
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex h-12 items-center gap-4 rounded-lg pr-3 text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+                      active ? "text-white" : "text-white/75 hover:text-white",
+                    )}
+                  >
+                    <span className="flex w-6 justify-center bg-road py-1">
+                      {active ? (
+                        <MilestoneIcon className="h-7" />
+                      ) : (
+                        <item.icon className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </span>
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
 
-        <div className="border-t border-slate-100 p-3">
-          <div className="flex items-center justify-between gap-2 rounded-lg px-2 py-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Avatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-900">
-                  {user.name}
-                </p>
-                <p className="truncate text-[11px] text-slate-500">
-                  @{user.username}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setRecoveryOpen(true)}
-              title="Password recovery code"
-              aria-label="Password recovery code"
-              className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-            >
-              <KeyRound className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={loggingOut}
-              title="Sign out"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer disabled:opacity-50"
-            >
-              {loggingOut ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <LogOut className="h-4 w-4" />
-              )}
-            </button>
+        <div className="flex items-center gap-2.5 px-5 py-5">
+          <Avatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold">{user.name}</p>
+            <p className="truncate text-xs text-white/70">@{user.username}</p>
           </div>
+          <AccountButtons
+            onRecovery={() => setRecoveryOpen(true)}
+            onLogout={handleLogout}
+            loggingOut={loggingOut}
+          />
         </div>
       </aside>
 
-      {/* Mobile Top Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200/90 bg-white/95 backdrop-blur-xs px-4 lg:hidden">
-        <Link href="/dashboard" className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <Compass className="h-4 w-4" />
-          </div>
-          <span className="text-sm font-semibold tracking-tight text-slate-900">
-            Put Hisab
-          </span>
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-road pl-4 pr-2 text-road-foreground lg:hidden">
+        <Link href="/dashboard">
+          <BrandMark />
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <Avatar name={user.name} avatarUrl={user.avatarUrl} size="xs" />
-          <button
-            type="button"
-            onClick={() => setRecoveryOpen(true)}
-            aria-label="Password recovery code"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-          >
-            <KeyRound className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            aria-label="Sign out"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-          >
-            {loggingOut ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <LogOut className="h-4 w-4" />
-            )}
-          </button>
+          <AccountButtons
+            onRecovery={() => setRecoveryOpen(true)}
+            onLogout={handleLogout}
+            loggingOut={loggingOut}
+          />
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 lg:pl-64 pb-20 lg:pb-10">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <main id="content" className="min-w-0 flex-1 pb-28 lg:pb-12 lg:pl-60">
+        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
           {!user.hasRecoveryCode && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-              <p className="text-sm text-amber-900">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-primary/15 px-4 py-3">
+              <p className="text-sm font-medium">
                 Create a recovery code so you can get back in if you forget your
                 password.
               </p>
@@ -204,30 +180,79 @@ export function AppShell({
         hasRecoveryCode={user.hasRecoveryCode}
       />
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-xs lg:hidden">
-        <div className="grid grid-cols-5 h-16">
+      {/* Mobile bottom navigation */}
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-30 bg-road pb-[env(safe-area-inset-bottom)] text-road-foreground lg:hidden"
+      >
+        <ul className="grid h-16 grid-cols-5">
           {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              pathname === item.href ||
-              (item.href !== "/dashboard" && pathname.startsWith(item.href));
+            const active = isActive(item.href);
+            const isAdd = item.href === "/expenses/new";
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex flex-col items-center justify-center gap-1 text-[10px] font-medium",
-                  active ? "text-indigo-600" : "text-slate-500"
-                )}
-              >
-                <Icon className="h-5 w-5" />
-                <span>{item.label === "Add Expense" ? "Add" : item.label.replace("My ", "")}</span>
-              </Link>
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex h-full flex-col items-center justify-end gap-1 pb-2 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                    active ? "text-primary" : "text-white/80",
+                  )}
+                >
+                  {isAdd ? (
+                    <span className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-background bg-primary text-primary-foreground">
+                      <Plus className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <item.icon className="h-5 w-5" aria-hidden="true" />
+                  )}
+                  {item.shortLabel}
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </nav>
+    </div>
+  );
+}
+
+function AccountButtons({
+  onRecovery,
+  onLogout,
+  loggingOut,
+}: {
+  onRecovery: () => void;
+  onLogout: () => void;
+  loggingOut: boolean;
+}) {
+  const className =
+    "flex h-10 w-9 cursor-pointer items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
+  return (
+    <div className="flex">
+      <button
+        type="button"
+        onClick={onRecovery}
+        title="Password recovery code"
+        aria-label="Password recovery code"
+        className={className}
+      >
+        <KeyRound className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={onLogout}
+        disabled={loggingOut}
+        title="Sign out"
+        aria-label="Sign out"
+        className={className}
+      >
+        {loggingOut ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <LogOut className="h-4 w-4" />
+        )}
+      </button>
     </div>
   );
 }
