@@ -68,6 +68,8 @@ export function TripDetailView({
 
   // Add friend / Invite state
   const [friendEmail, setFriendEmail] = React.useState("");
+  const [canOfferInvite, setCanOfferInvite] = React.useState(false);
+  const [generatingInvite, setGeneratingInvite] = React.useState(false);
   const [memberMsg, setMemberMsg] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -78,12 +80,15 @@ export function TripDetailView({
 
   const { trip, ledger, expenses, settlements, activityLogs } = data;
   const activeMembers = ledger.balances.filter((b) => b.status === "ACTIVE");
+  const inactiveCount = ledger.balances.length - activeMembers.length;
+  const memberWord = activeMembers.length === 1 ? "member" : "members";
   const balanceByUserId = new Map(ledger.balances.map((b) => [b.userId, b]));
   const myBalance = balanceByUserId.get(currentUserId)?.netBalanceMinor ?? 0;
 
   async function handleAddMember(e: React.FormEvent) {
     e.preventDefault();
     setMemberMsg(null);
+    setCanOfferInvite(false);
     setAddingMember(true);
     try {
       const res = await fetch(`/api/trips/${trip.id}/members`, {
@@ -94,6 +99,7 @@ export function TripDetailView({
       const json = await res.json();
       if (!res.ok) {
         setMemberMsg({ type: "error", text: json.error || "Could not add friend" });
+        setCanOfferInvite(res.status === 404);
         return;
       }
       setFriendEmail("");
@@ -111,20 +117,41 @@ export function TripDetailView({
 
   async function handleGenerateInvite() {
     setMemberMsg(null);
-    const res = await fetch(`/api/trips/${trip.id}/invitations`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    const json = await res.json();
-    if (res.ok) {
+    setGeneratingInvite(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}/invitations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMemberMsg({
+          type: "error",
+          text: json.error || "Could not create an invite link",
+        });
+        return;
+      }
       setInviteUrl(json.inviteUrl);
+      setCopiedInvite(false);
+    } catch {
+      setMemberMsg({ type: "error", text: "Network error" });
+    } finally {
+      setGeneratingInvite(false);
     }
   }
 
   async function handleCopyInvite() {
     if (!inviteUrl) return;
-    await navigator.clipboard.writeText(inviteUrl);
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+    } catch {
+      setMemberMsg({
+        type: "error",
+        text: "Could not copy automatically. Select the link and copy it manually.",
+      });
+      return;
+    }
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 2000);
   }
@@ -202,7 +229,7 @@ export function TripDetailView({
             </span>
             <span className="inline-flex items-center gap-1">
               <Users className="h-3.5 w-3.5 text-slate-400" />
-              {activeMembers.length} active members
+              {activeMembers.length} active {memberWord}
             </span>
           </div>
           {trip.description && (
@@ -650,7 +677,13 @@ export function TripDetailView({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Trip Members</CardTitle>
+              <CardTitle>
+                Trip Members ({ledger.balances.length})
+              </CardTitle>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {activeMembers.length} active
+                {inactiveCount > 0 ? ` · ${inactiveCount} inactive` : ""}
+              </p>
             </CardHeader>
             <CardContent className="space-y-3">
               {ledger.balances.map((m) => (
@@ -663,6 +696,11 @@ export function TripDetailView({
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-slate-900">
                         {m.name}
+                        {m.userId === currentUserId && (
+                          <span className="ml-1.5 text-xs font-normal text-slate-400">
+                            (you)
+                          </span>
+                        )}
                       </p>
                       <p className="truncate text-xs text-slate-500">
                         {m.email}
@@ -670,12 +708,16 @@ export function TripDetailView({
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
+                    {m.userId === trip.createdById && (
+                      <Badge variant="outline">Owner</Badge>
+                    )}
                     <Badge
                       variant={m.status === "ACTIVE" ? "positive" : "outline"}
                     >
                       {m.status}
                     </Badge>
-                    {m.userId !== trip.createdById && (
+                    {m.userId !== trip.createdById &&
+                      (isOwner || m.userId === currentUserId) && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -686,7 +728,13 @@ export function TripDetailView({
                           )
                         }
                       >
-                        {m.status === "ACTIVE" ? "Deactivate" : "Reactivate"}
+                        {m.userId === currentUserId
+                          ? m.status === "ACTIVE"
+                            ? "Leave"
+                            : "Rejoin"
+                          : m.status === "ACTIVE"
+                            ? "Deactivate"
+                            : "Reactivate"}
                       </Button>
                     )}
                   </div>
@@ -713,6 +761,19 @@ export function TripDetailView({
                 </div>
               )}
 
+              {canOfferInvite && !inviteUrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleGenerateInvite}
+                  disabled={generatingInvite}
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Create an invite link for them
+                </Button>
+              )}
+
               <form onSubmit={handleAddMember} className="space-y-2.5">
                 <p className="text-xs text-slate-500">
                   Add an existing TripSplit friend by email:
@@ -724,10 +785,11 @@ export function TripDetailView({
                     placeholder="friend@example.com"
                     value={friendEmail}
                     onChange={(e) => setFriendEmail(e.target.value)}
+                    aria-label="Friend's email address"
                   />
                   <Button type="submit" disabled={addingMember}>
                     <UserPlus className="h-4 w-4" />
-                    Add
+                    {addingMember ? "Adding…" : "Add"}
                   </Button>
                 </div>
               </form>
@@ -740,9 +802,10 @@ export function TripDetailView({
                   type="button"
                   variant="outline"
                   onClick={handleGenerateInvite}
+                  disabled={generatingInvite}
                 >
                   <Link2 className="h-4 w-4" />
-                  Generate Invite Link
+                  {generatingInvite ? "Generating…" : "Generate Invite Link"}
                 </Button>
                 {inviteUrl && (
                   <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">

@@ -9,7 +9,7 @@ const updateExpenseSchema = z.object({
   title: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).nullable().optional(),
   amountMinor: z.number().int().positive(),
-  currency: z.string().trim().min(3).max(3).default("INR"),
+  currency: z.string().trim().length(3).optional(),
   category: z.enum([
     "HOTEL",
     "FOOD",
@@ -49,7 +49,7 @@ export async function PATCH(
   try {
     const user = await requireApiUser();
     const { tripId, expenseId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const membership = await requireTripMember(tripId, user.id);
 
     const existing = await prisma.expense.findFirst({
       where: { id: expenseId, tripId, isDeleted: false },
@@ -69,6 +69,13 @@ export async function PATCH(
     }
 
     const d = parsed.data;
+    const tripCurrency = membership.trip.currency;
+    if (d.currency && d.currency.toUpperCase() !== tripCurrency) {
+      return NextResponse.json(
+        { error: `This trip uses ${tripCurrency}. Amounts must be entered in ${tripCurrency}.` },
+        { status: 400 }
+      );
+    }
 
     const expenseDate = new Date(d.expenseDate);
     if (Number.isNaN(expenseDate.getTime())) {
@@ -132,7 +139,7 @@ export async function PATCH(
           title: d.title,
           description: d.description || null,
           amountMinor: d.amountMinor,
-          currency: d.currency.toUpperCase(),
+          currency: tripCurrency,
           category: d.category,
           splitMethod: d.splitMethod,
           expenseDate: new Date(d.expenseDate),

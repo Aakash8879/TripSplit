@@ -12,7 +12,7 @@ const settlementSchema = z.object({
   fromUserId: z.string().min(1),
   toUserId: z.string().min(1),
   amountMinor: z.number().int().positive("Amount must be greater than zero"),
-  currency: z.string().trim().min(3).max(3).default("INR"),
+  currency: z.string().trim().length(3).optional(),
   note: z.string().trim().max(250).nullable().optional(),
   idempotencyKey: z.string().trim().min(1).max(120).optional(),
 });
@@ -25,7 +25,7 @@ export async function POST(
   try {
     const user = await requireApiUser();
     const { tripId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const membership = await requireTripMember(tripId, user.id);
 
     const body = await request.json();
     const parsed = settlementSchema.safeParse(body);
@@ -37,6 +37,13 @@ export async function POST(
     }
 
     const d = parsed.data;
+    const tripCurrency = membership.trip.currency;
+    if (d.currency && d.currency.toUpperCase() !== tripCurrency) {
+      return NextResponse.json(
+        { error: `This trip uses ${tripCurrency}. Amounts must be entered in ${tripCurrency}.` },
+        { status: 400 }
+      );
+    }
     idempotencyKeyFromBody = d.idempotencyKey;
 
     if (d.fromUserId === d.toUserId) {
@@ -130,7 +137,7 @@ export async function POST(
           fromUserId: d.fromUserId,
           toUserId: d.toUserId,
           amountMinor: d.amountMinor,
-          currency: d.currency.toUpperCase(),
+          currency: tripCurrency,
           status: "COMPLETED",
           note: d.note || null,
           idempotencyKey: d.idempotencyKey ?? null,

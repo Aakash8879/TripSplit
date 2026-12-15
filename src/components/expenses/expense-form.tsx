@@ -390,7 +390,9 @@ export function ExpenseForm({
               <Label htmlFor="amount">Amount</Label>
               <div className="flex gap-2">
                 <Select
-                  aria-label="Currency"
+                  aria-label="Currency (fixed to the trip's currency)"
+                  title="Each trip uses a single currency"
+                  disabled
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                   className="w-24 shrink-0"

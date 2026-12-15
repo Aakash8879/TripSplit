@@ -10,7 +10,7 @@ const expenseSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(120),
   description: z.string().trim().max(500).nullable().optional(),
   amountMinor: z.number().int().positive("Amount must be greater than zero"),
-  currency: z.string().trim().min(3).max(3).default("INR"),
+  currency: z.string().trim().length(3).optional(),
   category: z.enum([
     "HOTEL",
     "FOOD",
@@ -52,7 +52,7 @@ export async function POST(
   try {
     const user = await requireApiUser();
     const { tripId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const membership = await requireTripMember(tripId, user.id);
 
     const body = await request.json();
     const parsed = expenseSchema.safeParse(body);
@@ -67,6 +67,13 @@ export async function POST(
     }
 
     const d = parsed.data;
+    const tripCurrency = membership.trip.currency;
+    if (d.currency && d.currency.toUpperCase() !== tripCurrency) {
+      return NextResponse.json(
+        { error: `This trip uses ${tripCurrency}. Amounts must be entered in ${tripCurrency}.` },
+        { status: 400 }
+      );
+    }
     idempotencyKeyFromBody = d.idempotencyKey;
 
     // Duplicate submission protection
@@ -145,7 +152,7 @@ export async function POST(
           title: d.title,
           description: d.description || null,
           amountMinor: d.amountMinor,
-          currency: d.currency.toUpperCase(),
+          currency: tripCurrency,
           category: d.category,
           splitMethod: d.splitMethod,
           expenseDate,
