@@ -53,7 +53,7 @@ export function FormField({
           aria-describedby={message ? messageId : undefined}
           // 16px text stops iOS Safari from zooming in on focus
           className={cn(
-            "h-11 text-base sm:text-sm",
+            "h-11 text-base pointer-fine:text-sm",
             isPassword && "pr-11",
             error &&
               "border-negative focus-visible:border-negative focus-visible:ring-negative/20",

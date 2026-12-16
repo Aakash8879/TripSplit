@@ -19,10 +19,10 @@ const buttonVariants = cva(
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
       },
       size: {
-        sm: "h-9 px-3 text-sm rounded-lg gap-1.5",
-        md: "h-10 px-4 text-sm rounded-lg gap-2",
+        sm: "h-9 pointer-coarse:h-11 px-3 text-sm rounded-lg gap-1.5",
+        md: "h-10 pointer-coarse:h-11 px-4 text-sm rounded-lg gap-2",
         lg: "h-12 px-5 text-base rounded-xl gap-2",
-        icon: "h-10 w-10 rounded-lg",
+        icon: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 rounded-lg",
       },
     },
     defaultVariants: {

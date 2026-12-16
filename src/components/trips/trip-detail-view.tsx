@@ -306,7 +306,7 @@ export function TripDetailView({
         }
         description={`${trip.destination}, ${formatDateRange(trip.startDate, trip.endDate)}`}
         action={
-          <div className="flex flex-wrap gap-2.5">
+          <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:flex-wrap">
             {film && (
               <Button
                 size="lg"
@@ -326,7 +326,11 @@ export function TripDetailView({
               Export PDF
             </Button>
             {!trip.isArchived && (
-              <Button asChild size="lg">
+              <Button
+                asChild
+                size="lg"
+                className="order-first col-span-2 sm:order-none sm:col-span-1"
+              >
                 <Link href={`/expenses/new?tripId=${trip.id}`}>
                   <Plus className="h-5 w-5" aria-hidden="true" />
                   Add expense
@@ -343,7 +347,7 @@ export function TripDetailView({
       )}
 
       <Signboard aria-label="Trip summary">
-        <div className="grid gap-x-12 gap-y-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-12 gap-y-6 md:grid-cols-2">
           <div>
             <p className="text-lg font-bold text-white/90">
               {myBalance > 0
@@ -352,7 +356,7 @@ export function TripDetailView({
                   ? "You need to pay"
                   : "Your balance"}
             </p>
-            <p className="text-5xl font-black leading-none tracking-tight tabular-nums sm:text-6xl">
+            <p className="break-words text-4xl font-black leading-none tracking-tight tabular-nums min-[400px]:text-5xl sm:text-6xl">
               {myBalance === 0
                 ? "Settled up"
                 : formatMinorCurrency(Math.abs(myBalance), trip.currency)}

@@ -15,7 +15,7 @@ export function Signboard({
       )}
       {...props}
     >
-      <div className="h-full rounded-[0.7rem] border-2 border-white/90 p-5 sm:p-7">
+      <div className="h-full rounded-[0.7rem] border-2 border-white/90 p-4 min-[400px]:p-5 sm:p-7">
         {children}
       </div>
     </section>
@@ -38,14 +38,14 @@ export function SignRow({
     <div className="flex items-center gap-3">
       {icon}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-lg font-bold leading-tight">{label}</p>
+        <p className="truncate text-base font-bold leading-tight sm:text-lg">{label}</p>
         {detail && (
           <p className="truncate text-sm leading-snug text-white/80">
             {detail}
           </p>
         )}
       </div>
-      <p className="shrink-0 text-xl font-extrabold tabular-nums">{value}</p>
+      <p className="shrink-0 text-lg font-extrabold sm:text-xl tabular-nums">{value}</p>
     </div>
   );
 }

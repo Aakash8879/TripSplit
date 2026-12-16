@@ -58,7 +58,7 @@ export function BalanceSign({
 
   return (
     <Signboard>
-      <div className="grid gap-x-12 gap-y-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="space-y-5">
           {open.map((t, i) => (
             <div key={t.currency}>
@@ -71,8 +71,10 @@ export function BalanceSign({
               </h2>
               <p
                 className={cn(
-                  "font-black leading-none tracking-tight tabular-nums",
-                  i === 0 ? "text-5xl sm:text-6xl" : "text-3xl",
+                  "break-words font-black leading-none tracking-tight tabular-nums",
+                  i === 0
+                    ? "text-4xl min-[400px]:text-5xl sm:text-6xl"
+                    : "text-2xl sm:text-3xl",
                 )}
               >
                 {formatMinorCurrency(Math.abs(t.netMinor), t.currency)}

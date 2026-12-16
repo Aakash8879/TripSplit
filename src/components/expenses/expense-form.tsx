@@ -806,7 +806,7 @@ function ExpenseFormFields({
 
       <div
         className={cn(
-          "sticky z-20 flex items-center justify-between gap-x-5 gap-y-3 rounded-2xl bg-road p-2.5 pl-4 text-road-foreground shadow-lg",
+          "sticky short:static z-20 flex items-center justify-between gap-x-5 gap-y-3 rounded-2xl bg-road p-2.5 pl-4 text-road-foreground shadow-lg",
           // Clear of the phone navigation bar, except inside the edit dialog
           isEditing ? "bottom-2 max-sm:flex-wrap" : "bottom-24 lg:bottom-5",
         )}

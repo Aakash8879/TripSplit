@@ -138,7 +138,7 @@ export function AppShell({
       </aside>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-road pl-4 pr-2 text-road-foreground lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 short:static short:h-11 items-center justify-between bg-road pl-4 pr-2 text-road-foreground lg:hidden">
         <Link href="/dashboard">
           <BrandMark />
         </Link>
@@ -152,8 +152,8 @@ export function AppShell({
         </div>
       </header>
 
-      <main id="content" className="min-w-0 flex-1 pb-28 lg:pb-12 lg:pl-60">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+      <main id="content" className="min-w-0 flex-1 pb-28 short:pb-20 lg:pb-12 lg:pl-60">
+        <div className="mx-auto max-w-6xl 2xl:max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
           {!user.hasRecoveryCode && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-primary/15 px-4 py-3">
               <p className="text-sm font-medium">
@@ -185,7 +185,7 @@ export function AppShell({
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 bg-road pb-[env(safe-area-inset-bottom)] text-road-foreground lg:hidden"
       >
-        <ul className="grid h-16 grid-cols-5">
+        <ul className="grid h-16 grid-cols-5 short:h-12">
           {NAV_ITEMS.map((item) => {
             const active = isActive(item.href);
             const isAdd = item.href === "/expenses/new";
@@ -195,12 +195,12 @@ export function AppShell({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative flex h-full flex-col items-center justify-end gap-1 pb-2 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                    "relative flex h-full flex-col items-center justify-end gap-1 pb-2 short:pb-1 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
                     active ? "text-primary" : "text-white/80",
                   )}
                 >
                   {isAdd ? (
-                    <span className="absolute -top-5 flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-background bg-primary text-primary-foreground">
+                    <span className="absolute -top-5 short:-top-3 flex h-14 w-14 short:h-11 short:w-11 items-center justify-center rounded-2xl border-4 border-background bg-primary text-primary-foreground">
                       <Plus className="h-6 w-6" aria-hidden="true" />
                     </span>
                   ) : (
