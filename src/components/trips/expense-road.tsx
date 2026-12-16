@@ -1,3 +1,5 @@
+"use client";
+
 import * as React from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { MilestoneIcon } from "@/components/brand/brand-mark";
@@ -5,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryMeta } from "@/lib/categories";
 import { groupByTripDay } from "@/lib/trip-days";
-import { formatMinorCurrency } from "@/lib/utils";
+import { cn, formatMinorCurrency } from "@/lib/utils";
 import type { TripWithLedger } from "@/lib/services/trip-ledger";
 
 type TripExpense = TripWithLedger["expenses"][number];
@@ -34,6 +36,8 @@ export function ExpenseRoad({
   onDelete: (expenseId: string) => void;
 }) {
   const days = groupByTripDay(expenses, trip.startDate, trip.endDate);
+  // Whatever was here on first render stays still; later arrivals drive in
+  const [initialIds] = React.useState(() => new Set(expenses.map((e) => e.id)));
 
   return (
     <div className="relative pl-11 sm:pl-16">
@@ -64,7 +68,10 @@ export function ExpenseRoad({
               {day.expenses.map((exp) => (
                 <li
                   key={exp.id}
-                  className="flex items-start gap-3 p-3.5 sm:items-center sm:gap-4 sm:px-4"
+                  className={cn(
+                    "flex items-start gap-3 p-3.5 sm:items-center sm:gap-4 sm:px-4",
+                    !initialIds.has(exp.id) && "animate-drive-in",
+                  )}
                 >
                   <CategoryIcon category={exp.category} />
                   <div className="min-w-0 flex-1">

@@ -37,6 +37,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Signboard } from "@/components/ui/signboard";
+import { AnimatedMoney } from "@/components/ui/animated-money";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { buildTripFilm } from "@/lib/trip-film";
 import { buildTripSummary, whatsAppShareUrl } from "@/lib/trip-summary";
@@ -359,7 +360,12 @@ export function TripDetailView({
             <p className="break-words text-4xl font-black leading-none tracking-tight tabular-nums min-[400px]:text-5xl sm:text-6xl">
               {myBalance === 0
                 ? "Settled up"
-                : formatMinorCurrency(Math.abs(myBalance), trip.currency)}
+                : (
+                    <AnimatedMoney
+                      amountMinor={Math.abs(myBalance)}
+                      currency={trip.currency}
+                    />
+                  )}
             </p>
           </div>
           <dl className="space-y-2 border-t-2 border-white/30 pt-5 text-lg md:border-l-2 md:border-t-0 md:pl-10 md:pt-0">

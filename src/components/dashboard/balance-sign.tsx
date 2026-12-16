@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { AnimatedMoney } from "@/components/ui/animated-money";
 import { Button } from "@/components/ui/button";
 import { SignRow, Signboard } from "@/components/ui/signboard";
 import { cn, formatMinorCurrency } from "@/lib/utils";
@@ -42,7 +43,7 @@ export function BalanceSign({
 
   if (open.length === 0) {
     return (
-      <Signboard>
+      <Signboard className="animate-sign-in">
         <h2 className="text-4xl font-black tracking-tight sm:text-5xl">
           Road clear. All settled.
         </h2>
@@ -77,7 +78,10 @@ export function BalanceSign({
                     : "text-2xl sm:text-3xl",
                 )}
               >
-                {formatMinorCurrency(Math.abs(t.netMinor), t.currency)}
+                <AnimatedMoney
+                  amountMinor={Math.abs(t.netMinor)}
+                  currency={t.currency}
+                />
               </p>
               {t.owedToMeMinor > 0 && t.iOweMinor > 0 && (
                 <p className="mt-2 text-sm tabular-nums text-white/85">
