@@ -36,6 +36,8 @@ enum SplitMethod {
   EXACT
   PERCENTAGE
   UNEQUAL
+  SHARES
+  ITEMIZED
 }
 
 enum SettlementStatus {
@@ -46,10 +48,15 @@ enum SettlementStatus {
 model User {
   id               String   @id @default(cuid())
   name             String
-  username         String   @unique
+  username         String?  @unique
   /// Only set for accounts created before usernames; still accepted at sign-in.
   email            String?  @unique
-  passwordHash     String
+  /// Null for guest placeholder members created on a trip before they sign up.
+  passwordHash     String?
+  /// True for no-account trip guests; deleted once claimed by a real account.
+  isGuest          Boolean  @default(false)
+  /// Optional UPI VPA (e.g. rahul@okicici) for 1-tap INR payment links & QR codes.
+  upiId            String?
   /// SHA-256 of the one-time password recovery code. Null until one is created.
   recoveryCodeHash String?
   /// Bumped on password reset so sessions issued earlier stop working.
@@ -70,6 +77,11 @@ model User {
   activityLogs        ActivityLog[]
   invitationsCreated  Invitation[]         @relation("InvitationCreator")
   invitationsAccepted Invitation[]         @relation("InvitationAcceptor")
+  guestInvitations    Invitation[]         @relation("InvitationGuest")
+  expenseItemShares   ExpenseItemAssignee[]
+  splitPresetMembers  SplitPresetMember[]
+  uploadedReceipts    ReceiptImage[]        @relation("ReceiptUploader")
+  flaggedExpenses     Expense[]             @relation("ExpenseFlagger")
 }
 
 model Trip {
@@ -92,6 +104,8 @@ model Trip {
   settlements  Settlement[]
   activityLogs ActivityLog[]
   invitations  Invitation[]
+  splitPresets SplitPreset[]
+  receipts     ReceiptImage[]
 
   @@index([createdById])
   @@index([isArchived])
@@ -125,6 +139,12 @@ model Expense {
   splitMethod    SplitMethod     @default(EQUAL)
   expenseDate    DateTime        @default(now())
   receiptUrl     String?
+  taxMinor       Int             @default(0)
+  discountMinor  Int             @default(0)
+  isFlagged      Boolean         @default(false)
+  flagReason     String?
+  flaggedAt      DateTime?
+  flaggedById    String?
   idempotencyKey String?
   createdById    String
   isDeleted      Boolean         @default(false)
@@ -133,9 +153,11 @@ model Expense {
 
   trip         Trip                 @relation(fields: [tripId], references: [id], onDelete: Cascade)
   createdBy    User                 @relation("ExpenseCreator", fields: [createdById], references: [id])
+  flaggedBy    User?                @relation("ExpenseFlagger", fields: [flaggedById], references: [id], onDelete: SetNull)
   payers       ExpensePayer[]
   participants ExpenseParticipant[]
   splits       ExpenseSplit[]
+  items        ExpenseItem[]
 
   @@unique([tripId, idempotencyKey])
   @@index([tripId, isDeleted, expenseDate])
@@ -168,16 +190,85 @@ model ExpenseParticipant {
 }
 
 model ExpenseSplit {
-  id              String @id @default(cuid())
-  expenseId       String
-  userId          String
-  amountOwedMinor Int
-  percentageBps   Int?
+  id               String @id @default(cuid())
+  expenseId        String
+  userId           String
+  amountOwedMinor  Int
+  percentageBps    Int?
+  /// For SHARES split method, stored in hundredths of a share (100 = 1 share).
+  shareWeightUnits Int?
 
   expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id])
 
   @@unique([expenseId, userId])
+  @@index([userId])
+}
+
+model ExpenseItem {
+  id          String @id @default(cuid())
+  expenseId   String
+  name        String
+  amountMinor Int
+  sortOrder   Int    @default(0)
+
+  expense   Expense               @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  assignees ExpenseItemAssignee[]
+
+  @@index([expenseId])
+}
+
+model ExpenseItemAssignee {
+  id     String @id @default(cuid())
+  itemId String
+  userId String
+
+  item ExpenseItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user User        @relation(fields: [userId], references: [id])
+
+  @@unique([itemId, userId])
+  @@index([userId])
+}
+
+model ReceiptImage {
+  id           String   @id @default(cuid())
+  tripId       String
+  uploadedById String
+  mimeType     String
+  sizeBytes    Int
+  data         Bytes
+  createdAt    DateTime @default(now())
+
+  trip       Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  uploadedBy User @relation("ReceiptUploader", fields: [uploadedById], references: [id])
+
+  @@index([tripId])
+}
+
+model SplitPreset {
+  id        String   @id @default(cuid())
+  tripId    String
+  name      String
+  createdAt DateTime @default(now())
+
+  trip    Trip                @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  members SplitPresetMember[]
+
+  @@unique([tripId, name])
+  @@index([tripId])
+}
+
+model SplitPresetMember {
+  id       String @id @default(cuid())
+  presetId String
+  userId   String
+  /// Share weight in hundredths (100 = 1 share).
+  weight   Int    @default(100)
+
+  preset SplitPreset @relation(fields: [presetId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([presetId, userId])
   @@index([userId])
 }
 
@@ -228,6 +319,7 @@ model Invitation {
   tripId       String
   token        String    @unique
   email        String?
+  guestUserId  String?
   createdById  String
   expiresAt    DateTime
   acceptedAt   DateTime?
@@ -235,9 +327,11 @@ model Invitation {
   createdAt    DateTime  @default(now())
 
   trip       Trip  @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  guestUser  User? @relation("InvitationGuest", fields: [guestUserId], references: [id], onDelete: SetNull)
   createdBy  User  @relation("InvitationCreator", fields: [createdById], references: [id])
   acceptedBy User? @relation("InvitationAcceptor", fields: [acceptedById], references: [id])
 
   @@index([tripId])
   @@index([token])
+  @@index([guestUserId])
 }

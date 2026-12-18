@@ -22,10 +22,15 @@ async function InviteContent({
     include: {
       trip: true,
       createdBy: { select: { name: true } },
+      guestUser: { select: { id: true, name: true, isGuest: true } },
     },
   });
 
-  if (!invitation || invitation.expiresAt < new Date()) {
+  if (
+    !invitation ||
+    invitation.expiresAt < new Date() ||
+    (invitation.guestUserId && invitation.acceptedAt)
+  ) {
     notFound();
   }
 
@@ -37,6 +42,9 @@ async function InviteContent({
       startDate={invitation.trip.startDate.toISOString()}
       endDate={invitation.trip.endDate.toISOString()}
       invitedBy={invitation.createdBy.name}
+      claimGuestName={
+        invitation.guestUser?.isGuest ? invitation.guestUser.name : null
+      }
     />
   );
 }

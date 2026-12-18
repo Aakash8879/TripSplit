@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { CheckCircle2, Flag, Pencil, ReceiptText, Trash2 } from "lucide-react";
 import { MilestoneIcon } from "@/components/brand/brand-mark";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryMeta } from "@/lib/categories";
@@ -17,6 +18,8 @@ const SPLIT_LABELS: Record<string, string> = {
   EXACT: "split by exact amounts",
   PERCENTAGE: "split by percentage",
   UNEQUAL: "custom split",
+  SHARES: "split by shares",
+  ITEMIZED: "itemized split",
 };
 
 /** The trip's expenses day by day, newest first, along a stretch of road. */
@@ -27,6 +30,9 @@ export function ExpenseRoad({
   canDelete,
   onEdit,
   onDelete,
+  onViewReceipt,
+  onFlag,
+  onResolveFlag,
 }: {
   expenses: TripExpense[];
   trip: TripWithLedger["trip"];
@@ -34,6 +40,9 @@ export function ExpenseRoad({
   canDelete: boolean;
   onEdit: (expense: TripExpense) => void;
   onDelete: (expenseId: string) => void;
+  onViewReceipt?: (expense: TripExpense) => void;
+  onFlag?: (expense: TripExpense) => void;
+  onResolveFlag?: (expenseId: string) => void;
 }) {
   const days = groupByTripDay(expenses, trip.startDate, trip.endDate);
   // Whatever was here on first render stays still; later arrivals drive in
@@ -64,60 +73,123 @@ export function ExpenseRoad({
               </p>
             </div>
 
-            <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
               {day.expenses.map((exp) => (
                 <li
                   key={exp.id}
                   className={cn(
-                    "flex items-start gap-3 p-3.5 sm:items-center sm:gap-4 sm:px-4",
+                    "space-y-2.5 p-3.5 sm:px-4",
+                    exp.isFlagged && "border-l-4 border-l-warning bg-warning/5",
                     !initialIds.has(exp.id) && "animate-drive-in",
                   )}
                 >
-                  <CategoryIcon category={exp.category} />
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words font-bold leading-snug">
-                      {exp.title}
-                      <span className="sr-only">
-                        , {getCategoryMeta(exp.category).label}
-                      </span>
-                    </p>
-                    <p className="text-sm leading-snug text-muted-foreground">
-                      {describePayers(exp, currentUserId)},{" "}
-                      {exp.participants.length === 1
-                        ? `for ${nameOf(exp.participants[0], currentUserId)}`
-                        : `${SPLIT_LABELS[exp.splitMethod] ?? "split"} between ${exp.participants.length}`}
-                    </p>
-                    {exp.description && (
-                      <p className="mt-1 break-words text-sm">
-                        {exp.description}
+                  <div className="flex items-start gap-3 sm:items-center sm:gap-4">
+                    <CategoryIcon category={exp.category} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="break-words font-bold leading-snug">
+                          {exp.title}
+                          <span className="sr-only">
+                            , {getCategoryMeta(exp.category).label}
+                          </span>
+                        </p>
+                        {exp.isFlagged && (
+                          <Badge variant="warning" className="gap-1 text-xs">
+                            <Flag className="h-3 w-3" aria-hidden="true" />
+                            Flagged
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-sm leading-snug text-muted-foreground">
+                        {describePayers(exp, currentUserId)},{" "}
+                        {exp.participants.length === 1
+                          ? `for ${nameOf(exp.participants[0], currentUserId)}`
+                          : `${SPLIT_LABELS[exp.splitMethod] ?? "split"} between ${exp.participants.length}`}
+                        {exp.items.length > 0
+                          ? ` · ${exp.items.length} ${exp.items.length === 1 ? "item" : "items"}`
+                          : ""}
                       </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-x-2 sm:flex-row sm:items-center">
-                    <span className="text-lg font-extrabold tabular-nums">
-                      {formatMinorCurrency(exp.amountMinor, exp.currency)}
-                    </span>
-                    <div className="-mr-2 flex">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Edit ${exp.title}`}
-                        onClick={() => onEdit(exp)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      {canDelete && (
+                      {exp.description && (
+                        <p className="mt-1 break-words text-sm">
+                          {exp.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-x-1 sm:flex-row sm:items-center">
+                      <span className="text-lg font-extrabold tabular-nums">
+                        {formatMinorCurrency(exp.amountMinor, exp.currency)}
+                      </span>
+                      <div className="-mr-2 flex items-center">
+                        {exp.receiptUrl && onViewReceipt && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`View receipt for ${exp.title}`}
+                            title="View receipt"
+                            onClick={() => onViewReceipt(exp)}
+                          >
+                            <ReceiptText className="h-4 w-4 text-sign" />
+                          </Button>
+                        )}
+                        {!exp.isFlagged && onFlag && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Flag ${exp.title} for review`}
+                            title="Flag for review"
+                            onClick={() => onFlag(exp)}
+                          >
+                            <Flag className="h-4 w-4 text-muted-foreground" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Delete ${exp.title}`}
-                          onClick={() => onDelete(exp.id)}
+                          aria-label={`Edit ${exp.title}`}
+                          onClick={() => onEdit(exp)}
                         >
-                          <Trash2 className="h-4 w-4 text-negative" />
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Delete ${exp.title}`}
+                            onClick={() => onDelete(exp.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-negative" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {exp.isFlagged && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning/10 px-3 py-2 text-xs">
+                      <p className="min-w-0 flex-1 font-medium">
+                        <span className="font-bold">
+                          Flagged
+                          {exp.flaggedBy
+                            ? ` by ${exp.flaggedBy.id === currentUserId ? "you" : exp.flaggedBy.name}`
+                            : ""}
+                          :
+                        </span>{" "}
+                        {exp.flagReason || "Needs review"}
+                      </p>
+                      {onResolveFlag && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onResolveFlag(exp.id)}
+                          className="h-7 gap-1 px-2.5 text-xs"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 text-positive" />
+                          Resolve
                         </Button>
                       )}
                     </div>
-                  </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -136,12 +208,13 @@ function nameOf(
 }
 
 function describePayers(exp: TripExpense, currentUserId: string): string {
-  const text = exp.payers
-    .map((p) =>
-      exp.payers.length > 1
-        ? `${nameOf(p, currentUserId)} (${formatMinorCurrency(p.amountPaidMinor, exp.currency)})`
-        : nameOf(p, currentUserId),
-    )
-    .join(" and ");
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)} paid`;
+  if (exp.payers.length === 0) return "Paid";
+  if (exp.payers.length === 1) {
+    const only = exp.payers[0];
+    return `${only.userId === currentUserId ? "You" : only.user.name} paid`;
+  }
+  const names = exp.payers.map((p) =>
+    p.userId === currentUserId ? "you" : p.user.name,
+  );
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)} paid`;
 }

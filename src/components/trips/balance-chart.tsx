@@ -34,6 +34,7 @@ export function BalanceChart({
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 font-bold">
                   <span className="truncate">{isMe ? "You" : b.name}</span>
+                  {b.isGuest && <Badge variant="outline">Guest</Badge>}
                   {b.status === "INACTIVE" && (
                     <Badge variant="outline">Left</Badge>
                   )}

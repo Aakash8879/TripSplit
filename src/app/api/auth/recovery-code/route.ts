@@ -33,7 +33,10 @@ export async function POST(request: Request) {
       where: { id: user.id },
       select: { passwordHash: true },
     });
-    if (!(await verifyPassword(parsed.data.password, passwordHash))) {
+    if (
+      !passwordHash ||
+      !(await verifyPassword(parsed.data.password, passwordHash))
+    ) {
       return NextResponse.json(
         { error: "Incorrect password" },
         { status: 400 }

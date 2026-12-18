@@ -94,7 +94,7 @@ export async function POST(
         trip.members.map((m) => ({
           userId: m.userId,
           name: m.user.name,
-          username: m.user.username,
+          username: m.user.username ?? "",
           avatarUrl: m.user.avatarUrl,
           status: m.status,
         })),

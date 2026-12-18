@@ -13,6 +13,7 @@ export function AcceptInviteCard({
   startDate,
   endDate,
   invitedBy,
+  claimGuestName,
 }: {
   token: string;
   tripName: string;
@@ -20,6 +21,7 @@ export function AcceptInviteCard({
   startDate: string;
   endDate: string;
   invitedBy: string;
+  claimGuestName?: string | null;
 }) {
   const router = useRouter();
   const [joining, setJoining] = React.useState(false);
@@ -60,6 +62,13 @@ export function AcceptInviteCard({
             {tripName}
           </h1>
           <p className="mt-1.5 text-lg text-muted-foreground">{destination}</p>
+          {claimGuestName && (
+            <p className="mt-4 rounded-xl border border-border bg-muted/60 px-3.5 py-2.5 text-sm font-medium">
+              All expenses, splits, and payments already logged under{" "}
+              <span className="font-bold">{claimGuestName}</span> will move to
+              your account.
+            </p>
+          )}
           {error && (
             <p
               role="alert"
@@ -74,7 +83,9 @@ export function AcceptInviteCard({
             onClick={handleJoin}
             loading={joining}
           >
-            Join trip
+            {claimGuestName
+              ? `Join & claim ${claimGuestName}'s hisab`
+              : "Join trip"}
           </Button>
         </div>
       </Milestone>

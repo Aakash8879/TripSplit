@@ -35,14 +35,14 @@ export async function POST(request: Request) {
 
     const user = await prisma.user.findUnique({
       where: userWhere(username),
-      select: { id: true, recoveryCodeHash: true },
+      select: { id: true, isGuest: true, recoveryCodeHash: true },
     });
 
     const newCode = generateRecoveryCode();
     // Matching the old hash in the update makes each code single-use, even if
     // two requests arrive together. Bumping sessionVersion signs out all devices.
     const updated =
-      user?.recoveryCodeHash === currentHash
+      user && !user.isGuest && user.recoveryCodeHash === currentHash
         ? await prisma.user.updateManyAndReturn({
             where: { id: user.id, recoveryCodeHash: currentHash },
             data: {

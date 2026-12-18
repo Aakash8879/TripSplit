@@ -1,7 +1,11 @@
 import { z } from "zod";
 
+const INTERNAL_RECEIPT_PATH_REGEX =
+  /^\/api\/trips\/[a-zA-Z0-9_-]+\/receipts\/[a-zA-Z0-9_-]+$/;
+
 /**
- * Validates optional receipt URLs, allowing only http:// and https:// schemes.
+ * Validates optional receipt URLs, allowing http://, https://, or internal
+ * authenticated `/api/trips/:tripId/receipts/:receiptId` upload paths.
  */
 export const safeReceiptUrlSchema = z
   .string()
@@ -10,6 +14,7 @@ export const safeReceiptUrlSchema = z
   .refine(
     (val) => {
       if (!val) return true;
+      if (INTERNAL_RECEIPT_PATH_REGEX.test(val)) return true;
       try {
         const parsed = new URL(val);
         return parsed.protocol === "https:" || parsed.protocol === "http:";
@@ -123,3 +128,22 @@ export function firstFieldErrors(
   }
   return result;
 }
+
+export const guestNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Name must be at least 2 characters")
+  .max(60, "Name must be 60 characters or fewer");
+
+/** Optional UPI VPA (e.g. name@okicici). Empty string clears the UPI ID. */
+export const optionalUpiIdSchema = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((val) => {
+    if (typeof val !== "string") return null;
+    const trimmed = val.trim().toLowerCase();
+    return trimmed.length > 0 ? trimmed : null;
+  })
+  .refine(
+    (val) => val === null || /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,32}$/.test(val),
+    { message: "Enter a valid UPI ID like name@okicici" }
+  );

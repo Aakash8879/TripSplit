@@ -393,4 +393,48 @@ describe("Financial Splitting Engine", () => {
       { fromUserId: "c", toUserId: "a", amountMinor: 1000 },
     ]);
   });
+
+  it("handles SHARES split with fractional weights and exact rounding", () => {
+    // Couple (2x), solo (1x), half-share (0.5x) across ₹1,000 -> total 3.5 shares
+    const splits = calculateSplits({
+      totalAmountMinor: 1000_00,
+      splitMethod: "SHARES",
+      participants: [
+        { userId: "couple", shareWeightUnits: 200 },
+        { userId: "solo", shareWeightUnits: 100 },
+        { userId: "kid", shareWeightUnits: 50 },
+      ],
+    });
+
+    const sum = splits.reduce((acc, s) => acc + s.amountOwedMinor, 0);
+    expect(sum).toBe(1000_00);
+    const byId = Object.fromEntries(splits.map((s) => [s.userId, s]));
+    expect(byId.couple.amountOwedMinor).toBe(57143);
+    expect(byId.solo.amountOwedMinor).toBe(28571);
+    expect(byId.kid.amountOwedMinor).toBe(14286);
+    expect(byId.couple.shareWeightUnits).toBe(200);
+  });
+
+  it("handles ITEMIZED bill splits with proportional tax and discount", () => {
+    // Starters ₹600 split between Aakash & Rahul (₹300 each)
+    // Drinks ₹400 for Rahul only (₹400)
+    // Subtotal = ₹1000; +₹100 GST (+10%) - ₹110 coupon (-10% of 1100) = ₹990
+    // Aakash: 300 + 30 - 33 = 297; Rahul: 700 + 70 - 77 = 693
+    const splits = calculateSplits({
+      totalAmountMinor: 990_00,
+      splitMethod: "ITEMIZED",
+      participants: [],
+      items: [
+        { name: "Starters", amountMinor: 600_00, userIds: ["aakash", "rahul"] },
+        { name: "Drinks", amountMinor: 400_00, userIds: ["rahul"] },
+      ],
+      taxMinor: 100_00,
+      discountMinor: 110_00,
+    });
+
+    const byId = Object.fromEntries(splits.map((s) => [s.userId, s.amountOwedMinor]));
+    expect(byId.aakash).toBe(297_00);
+    expect(byId.rahul).toBe(693_00);
+    expect(splits.reduce((acc, s) => acc + s.amountOwedMinor, 0)).toBe(990_00);
+  });
 });

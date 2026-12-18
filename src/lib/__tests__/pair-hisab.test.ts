@@ -27,6 +27,12 @@ function makeTrip(
     splitMethod: "EXACT",
     expenseDate: day(i + 1),
     receiptUrl: null,
+    taxMinor: 0,
+    discountMinor: 0,
+    isFlagged: false,
+    flagReason: null,
+    flaggedAt: null,
+    flaggedBy: null,
     createdAt: day(i + 1),
     createdBy: { id: "a", name: "a" },
     payers: Object.entries(paid).map(([userId, amountPaidMinor]) => ({
@@ -42,8 +48,10 @@ function makeTrip(
       userId,
       amountOwedMinor,
       percentageBps: null,
+      shareWeightUnits: null,
       user: user(userId),
     })),
+    items: [],
   }));
   const payments = settlements.map(
     ([fromUserId, toUserId, amountMinor, status = "COMPLETED" as const], i) => ({
@@ -86,6 +94,7 @@ function makeTrip(
     ),
     // The service returns newest first
     expenses: full.reverse(),
+    presets: [],
     settlements: payments.reverse(),
     activityLogs: [],
   };

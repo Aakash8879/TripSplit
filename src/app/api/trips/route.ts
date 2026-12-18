@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/auth";
 import { getUserDashboardSummary } from "@/lib/services/trip-ledger";
-import { usernameSchema } from "@/lib/validation";
+import { guestNameSchema, usernameSchema } from "@/lib/validation";
 
 const createTripSchema = z.object({
   name: z.string().trim().min(2, "Trip name is required").max(80),
@@ -14,6 +14,7 @@ const createTripSchema = z.object({
   budgetMinor: z.number().int().positive().nullable().optional(),
   currency: z.string().trim().min(3).max(3).default("INR"),
   memberUsernames: z.array(usernameSchema).max(50).optional(),
+  guestNames: z.array(guestNameSchema).max(50).optional(),
 });
 
 export async function GET() {
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
       budgetMinor,
       currency,
       memberUsernames = [],
+      guestNames = [],
     } = parsed.data;
 
     const start = new Date(startDate);
@@ -94,6 +96,15 @@ export async function POST(request: Request) {
     }
 
     const trip = await prisma.$transaction(async (tx) => {
+      const createdGuests = await Promise.all(
+        guestNames.map((guestName) =>
+          tx.user.create({
+            data: { name: guestName, isGuest: true },
+            select: { id: true },
+          })
+        )
+      );
+
       const created = await tx.trip.create({
         data: {
           name,
@@ -113,6 +124,11 @@ export async function POST(request: Request) {
               },
               ...existingFriends.map((f) => ({
                 userId: f.id,
+                role: "MEMBER" as const,
+                status: "ACTIVE" as const,
+              })),
+              ...createdGuests.map((g) => ({
+                userId: g.id,
                 role: "MEMBER" as const,
                 status: "ACTIVE" as const,
               })),

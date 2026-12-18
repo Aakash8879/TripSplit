@@ -1,4 +1,10 @@
-export type SplitMethodType = "EQUAL" | "EXACT" | "PERCENTAGE" | "UNEQUAL";
+export type SplitMethodType =
+  | "EQUAL"
+  | "EXACT"
+  | "PERCENTAGE"
+  | "UNEQUAL"
+  | "SHARES"
+  | "ITEMIZED";
 
 export interface PayerInput {
   userId: string;
@@ -11,18 +17,30 @@ export interface SplitParticipantInput {
   amountOwedMinor?: number;
   /** Required for PERCENTAGE in basis points (10000 = 100.00%) */
   percentageBps?: number;
+  /** Required for SHARES in hundredths of a share (100 = 1 share) */
+  shareWeightUnits?: number;
+}
+
+export interface ExpenseItemInput {
+  name: string;
+  amountMinor: number;
+  userIds: string[];
 }
 
 export interface CalculatedSplit {
   userId: string;
   amountOwedMinor: number;
   percentageBps: number | null;
+  shareWeightUnits: number | null;
 }
 
 export interface CalculateSplitsInput {
   totalAmountMinor: number;
   splitMethod: SplitMethodType;
   participants: SplitParticipantInput[];
+  items?: ExpenseItemInput[];
+  taxMinor?: number;
+  discountMinor?: number;
 }
 
 function assertSafePositiveInt(value: number, label: string): void {
@@ -35,6 +53,61 @@ function assertSafeNonNegativeInt(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new Error(`${label} must be a non-negative integer in minor units`);
   }
+}
+
+/**
+ * Distributes `totalMinor` across `entries` proportionally to integer `weight`
+ * using BigInt-safe Hamilton (largest remainder) rounding.
+ */
+function allocateByWeights(
+  totalMinor: number,
+  entries: Array<{ userId: string; weight: number }>
+): Map<string, number> {
+  assertSafeNonNegativeInt(totalMinor, "Allocation total");
+  const result = new Map<string, number>();
+  if (entries.length === 0) return result;
+  if (totalMinor === 0) {
+    for (const e of entries) result.set(e.userId, 0);
+    return result;
+  }
+
+  let totalWeight = BigInt(0);
+  for (const e of entries) {
+    assertSafeNonNegativeInt(e.weight, `Weight for ${e.userId}`);
+    totalWeight += BigInt(e.weight);
+  }
+  if (totalWeight <= BigInt(0)) {
+    throw new Error("Total share weight must be greater than zero");
+  }
+
+  const totalBig = BigInt(totalMinor);
+  const allocations = entries.map((e) => {
+    const numerator = totalBig * BigInt(e.weight);
+    const base = Number(numerator / totalWeight);
+    const remainder = numerator % totalWeight;
+    return { userId: e.userId, base, remainder };
+  });
+
+  const allocatedSum = allocations.reduce((acc, a) => acc + a.base, 0);
+  let leftover = totalMinor - allocatedSum;
+
+  const byRemainder = [...allocations].sort((a, b) => {
+    if (b.remainder !== a.remainder) {
+      return b.remainder > a.remainder ? 1 : -1;
+    }
+    return a.userId.localeCompare(b.userId);
+  });
+
+  for (const item of byRemainder) {
+    if (leftover <= 0) break;
+    item.base += 1;
+    leftover -= 1;
+  }
+
+  for (const item of allocations) {
+    result.set(item.userId, item.base);
+  }
+  return result;
 }
 
 /**
@@ -78,12 +151,21 @@ export function validatePayers(
 }
 
 /**
- * Computes exact integer minor-unit splits for EQUAL, EXACT, PERCENTAGE, or UNEQUAL.
+ * Computes exact integer minor-unit splits for EQUAL, EXACT, PERCENTAGE, UNEQUAL, SHARES, or ITEMIZED.
  * Guarantees that the sum of all splits equals totalAmountMinor.
  */
 export function calculateSplits(input: CalculateSplitsInput): CalculatedSplit[] {
   const { totalAmountMinor, splitMethod, participants } = input;
   assertSafePositiveInt(totalAmountMinor, "Expense total amount");
+
+  if (splitMethod === "ITEMIZED") {
+    return calculateItemizedSplits({
+      totalAmountMinor,
+      items: input.items ?? [],
+      taxMinor: input.taxMinor ?? 0,
+      discountMinor: input.discountMinor ?? 0,
+    });
+  }
 
   if (!participants || participants.length === 0) {
     throw new Error("At least one participant is required");
@@ -116,6 +198,7 @@ export function calculateSplits(input: CalculateSplitsInput): CalculatedSplit[] 
       userId: p.userId,
       amountOwedMinor: base + (remainderSet.has(p.userId) ? 1 : 0),
       percentageBps: null,
+      shareWeightUnits: null,
     }));
   }
 
@@ -132,6 +215,7 @@ export function calculateSplits(input: CalculateSplitsInput): CalculatedSplit[] 
         userId: p.userId,
         amountOwedMinor: amount,
         percentageBps: null,
+        shareWeightUnits: null,
       };
     });
 
@@ -161,45 +245,145 @@ export function calculateSplits(input: CalculateSplitsInput): CalculatedSplit[] 
       );
     }
 
-    // Largest remainder (Hamilton) method using BigInt-safe integer math
-    const allocations = participants.map((p) => {
-      const bps = p.percentageBps!;
-      const numerator = totalAmountMinor * bps;
-      const base = Math.floor(numerator / 10000);
-      const remainderNumerator = numerator % 10000;
-      return {
-        userId: p.userId,
-        bps,
-        base,
-        remainderNumerator,
-      };
-    });
+    const allocated = allocateByWeights(
+      totalAmountMinor,
+      participants.map((p) => ({ userId: p.userId, weight: p.percentageBps! }))
+    );
 
-    const allocatedSum = allocations.reduce((acc, a) => acc + a.base, 0);
-    let leftover = totalAmountMinor - allocatedSum;
+    return participants.map((p) => ({
+      userId: p.userId,
+      amountOwedMinor: allocated.get(p.userId) ?? 0,
+      percentageBps: p.percentageBps!,
+      shareWeightUnits: null,
+    }));
+  }
 
-    const byLargestRemainder = [...allocations].sort((a, b) => {
-      if (b.remainderNumerator !== a.remainderNumerator) {
-        return b.remainderNumerator - a.remainderNumerator;
+  if (splitMethod === "SHARES") {
+    let totalWeight = 0;
+    for (const p of participants) {
+      const weight = p.shareWeightUnits;
+      if (weight === undefined) {
+        throw new Error(`Missing share weight for ${p.userId}`);
       }
-      return a.userId.localeCompare(b.userId);
-    });
-
-    const extraUnits = new Map<string, number>();
-    for (const item of byLargestRemainder) {
-      if (leftover <= 0) break;
-      extraUnits.set(item.userId, (extraUnits.get(item.userId) ?? 0) + 1);
-      leftover -= 1;
+      assertSafeNonNegativeInt(weight, `Share weight for ${p.userId}`);
+      totalWeight += weight;
     }
 
-    return allocations.map((a) => ({
-      userId: a.userId,
-      amountOwedMinor: a.base + (extraUnits.get(a.userId) ?? 0),
-      percentageBps: a.bps,
+    if (totalWeight <= 0) {
+      throw new Error("Total shares must be greater than zero");
+    }
+
+    const allocated = allocateByWeights(
+      totalAmountMinor,
+      participants.map((p) => ({
+        userId: p.userId,
+        weight: p.shareWeightUnits!,
+      }))
+    );
+
+    return participants.map((p) => ({
+      userId: p.userId,
+      amountOwedMinor: allocated.get(p.userId) ?? 0,
+      percentageBps: null,
+      shareWeightUnits: p.shareWeightUnits!,
     }));
   }
 
   throw new Error(`Unsupported split method: ${splitMethod}`);
+}
+
+/**
+ * Splits an itemized bill across assignees per line item, then proportionally
+ * distributes tax/tip (+) and discounts (-) so every rupee sums exactly.
+ */
+export function calculateItemizedSplits({
+  totalAmountMinor,
+  items,
+  taxMinor = 0,
+  discountMinor = 0,
+}: {
+  totalAmountMinor: number;
+  items: ExpenseItemInput[];
+  taxMinor?: number;
+  discountMinor?: number;
+}): CalculatedSplit[] {
+  assertSafePositiveInt(totalAmountMinor, "Expense total amount");
+  assertSafeNonNegativeInt(taxMinor, "Tax / tip amount");
+  assertSafeNonNegativeInt(discountMinor, "Discount amount");
+
+  if (!items || items.length === 0) {
+    throw new Error("Add at least one bill item");
+  }
+
+  const subtotalByUser = new Map<string, number>();
+  let subtotalMinor = 0;
+
+  for (const item of items) {
+    if (!item.name.trim()) {
+      throw new Error("Each item must have a name");
+    }
+    assertSafePositiveInt(item.amountMinor, `Amount for item "${item.name}"`);
+    const uniqueUsers = Array.from(new Set(item.userIds.filter(Boolean)));
+    if (uniqueUsers.length === 0) {
+      throw new Error(`Select at least one person for "${item.name}"`);
+    }
+
+    subtotalMinor += item.amountMinor;
+
+    const count = uniqueUsers.length;
+    const base = Math.floor(item.amountMinor / count);
+    const remainder = item.amountMinor % count;
+    const sorted = [...uniqueUsers].sort((a, b) => a.localeCompare(b));
+    const extraSet = new Set(sorted.slice(0, remainder));
+
+    for (const userId of uniqueUsers) {
+      const share = base + (extraSet.has(userId) ? 1 : 0);
+      subtotalByUser.set(userId, (subtotalByUser.get(userId) ?? 0) + share);
+    }
+  }
+
+  const expectedTotal = subtotalMinor + taxMinor - discountMinor;
+  if (expectedTotal !== totalAmountMinor) {
+    throw new Error(
+      `Items subtotal + tax - discount (${expectedTotal}) does not equal expense total (${totalAmountMinor})`
+    );
+  }
+
+  const userIds = Array.from(subtotalByUser.keys()).sort((a, b) =>
+    a.localeCompare(b)
+  );
+
+  const taxAlloc = allocateByWeights(
+    taxMinor,
+    userIds.map((userId) => ({
+      userId,
+      weight: subtotalByUser.get(userId) ?? 0,
+    }))
+  );
+
+  const afterTaxByUser = new Map<string, number>();
+  for (const userId of userIds) {
+    afterTaxByUser.set(
+      userId,
+      (subtotalByUser.get(userId) ?? 0) + (taxAlloc.get(userId) ?? 0)
+    );
+  }
+
+  const discountAlloc = allocateByWeights(
+    discountMinor,
+    userIds.map((userId) => ({
+      userId,
+      weight: afterTaxByUser.get(userId) ?? 0,
+    }))
+  );
+
+  return userIds.map((userId) => ({
+    userId,
+    amountOwedMinor:
+      (afterTaxByUser.get(userId) ?? 0) - (discountAlloc.get(userId) ?? 0),
+    percentageBps: null,
+    shareWeightUnits: null,
+  }));
 }
 
 export interface LedgerMemberInput {
@@ -208,6 +392,8 @@ export interface LedgerMemberInput {
   username: string;
   avatarUrl: string | null;
   status: "ACTIVE" | "INACTIVE";
+  isGuest?: boolean;
+  upiId?: string | null;
 }
 
 export interface LedgerExpenseInput {
@@ -232,6 +418,8 @@ export interface MemberBalance {
   username: string;
   avatarUrl: string | null;
   status: "ACTIVE" | "INACTIVE";
+  isGuest: boolean;
+  upiId: string | null;
   totalPaidMinor: number;
   totalShareMinor: number;
   settlementsPaidMinor: number;
@@ -272,6 +460,8 @@ export function calculateTripLedger(
       username: m.username,
       avatarUrl: m.avatarUrl,
       status: m.status,
+      isGuest: Boolean(m.isGuest),
+      upiId: m.upiId ?? null,
       totalPaidMinor: 0,
       totalShareMinor: 0,
       settlementsPaidMinor: 0,
@@ -290,6 +480,8 @@ export function calculateTripLedger(
         username: "",
         avatarUrl: null,
         status: "INACTIVE",
+        isGuest: false,
+        upiId: null,
         totalPaidMinor: 0,
         totalShareMinor: 0,
         settlementsPaidMinor: 0,

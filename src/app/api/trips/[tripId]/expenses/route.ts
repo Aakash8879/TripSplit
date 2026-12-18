@@ -6,6 +6,12 @@ import { requireApiUser, requireTripMember } from "@/lib/auth";
 import { calculateSplits, validatePayers } from "@/lib/finance/engine";
 import { safeReceiptUrlSchema } from "@/lib/validation";
 
+const expenseItemSchema = z.object({
+  name: z.string().trim().min(1, "Item name is required").max(120),
+  amountMinor: z.number().int().positive("Item amount must be positive"),
+  userIds: z.array(z.string().min(1)).min(1, "Assign item to at least one person"),
+});
+
 const expenseSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(120),
   description: z.string().trim().max(500).nullable().optional(),
@@ -21,9 +27,19 @@ const expenseSchema = z.object({
     "FLIGHTS",
     "OTHER",
   ]),
-  splitMethod: z.enum(["EQUAL", "EXACT", "PERCENTAGE", "UNEQUAL"]),
+  splitMethod: z.enum([
+    "EQUAL",
+    "EXACT",
+    "PERCENTAGE",
+    "UNEQUAL",
+    "SHARES",
+    "ITEMIZED",
+  ]),
   expenseDate: z.string().min(1, "Expense date is required"),
   receiptUrl: safeReceiptUrlSchema,
+  taxMinor: z.number().int().nonnegative().optional(),
+  discountMinor: z.number().int().nonnegative().optional(),
+  items: z.array(expenseItemSchema).max(200).optional(),
   idempotencyKey: z.string().trim().min(1).max(120).optional(),
   payers: z
     .array(
@@ -39,9 +55,10 @@ const expenseSchema = z.object({
         userId: z.string().min(1),
         amountOwedMinor: z.number().int().nonnegative().optional(),
         percentageBps: z.number().int().nonnegative().optional(),
+        shareWeightUnits: z.number().int().nonnegative().optional(),
       })
     )
-    .min(1, "At least one participant is required"),
+    .default([]),
 });
 
 export async function POST(
@@ -70,13 +87,14 @@ export async function POST(
     const tripCurrency = membership.trip.currency;
     if (d.currency && d.currency.toUpperCase() !== tripCurrency) {
       return NextResponse.json(
-        { error: `This trip uses ${tripCurrency}. Amounts must be entered in ${tripCurrency}.` },
+        {
+          error: `This trip uses ${tripCurrency}. Amounts must be entered in ${tripCurrency}.`,
+        },
         { status: 400 }
       );
     }
     idempotencyKeyFromBody = d.idempotencyKey;
 
-    // Duplicate submission protection
     if (d.idempotencyKey) {
       const existing = await prisma.expense.findUnique({
         where: {
@@ -91,7 +109,6 @@ export async function POST(
       }
     }
 
-    // Verify all payers & participants belong to the trip
     const tripMembers = await prisma.tripMember.findMany({
       where: { tripId, status: "ACTIVE" },
       select: { userId: true },
@@ -114,8 +131,19 @@ export async function POST(
         );
       }
     }
+    if (d.splitMethod === "ITEMIZED" && d.items) {
+      for (const item of d.items) {
+        for (const uid of item.userIds) {
+          if (!activeMemberSet.has(uid)) {
+            return NextResponse.json(
+              { error: "All item assignees must be active trip members" },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
 
-    // Server-side financial validation & split calculation
     let validatedPayers;
     let calculatedSplits;
     try {
@@ -124,6 +152,9 @@ export async function POST(
         totalAmountMinor: d.amountMinor,
         splitMethod: d.splitMethod,
         participants: d.participants,
+        items: d.items,
+        taxMinor: d.taxMinor ?? 0,
+        discountMinor: d.discountMinor ?? 0,
       });
     } catch (calcError) {
       return NextResponse.json(
@@ -145,6 +176,8 @@ export async function POST(
       );
     }
 
+    const isItemized = d.splitMethod === "ITEMIZED";
+
     const expense = await prisma.$transaction(async (tx) => {
       const created = await tx.expense.create({
         data: {
@@ -157,6 +190,8 @@ export async function POST(
           splitMethod: d.splitMethod,
           expenseDate,
           receiptUrl: d.receiptUrl || null,
+          taxMinor: isItemized ? (d.taxMinor ?? 0) : 0,
+          discountMinor: isItemized ? (d.discountMinor ?? 0) : 0,
           idempotencyKey: d.idempotencyKey ?? null,
           createdById: user.id,
           payers: {
@@ -175,12 +210,30 @@ export async function POST(
               userId: s.userId,
               amountOwedMinor: s.amountOwedMinor,
               percentageBps: s.percentageBps,
+              shareWeightUnits: s.shareWeightUnits,
             })),
           },
+          ...(isItemized && d.items
+            ? {
+                items: {
+                  create: d.items.map((item, idx) => ({
+                    name: item.name,
+                    amountMinor: item.amountMinor,
+                    sortOrder: idx,
+                    assignees: {
+                      create: Array.from(new Set(item.userIds)).map((uid) => ({
+                        userId: uid,
+                      })),
+                    },
+                  })),
+                },
+              }
+            : {}),
         },
         include: {
           payers: true,
           splits: true,
+          items: { include: { assignees: true } },
         },
       });
 

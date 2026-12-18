@@ -9,14 +9,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar } from "@/components/ui/avatar";
+import { UpiQrCard } from "@/components/settlements/upi-qr-card";
 import { formatMinorCurrency, majorToMinor } from "@/lib/utils";
 
 export interface SettleDialogTarget {
   tripId: string;
   tripName: string;
   currency: string;
-  fromUser: { id: string; name: string; avatarUrl: string | null };
-  toUser: { id: string; name: string; avatarUrl: string | null };
+  fromUser: {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    upiId?: string | null;
+  };
+  toUser: {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    upiId?: string | null;
+  };
   suggestedAmountMinor: number;
 }
 
@@ -89,6 +100,18 @@ function SettleDialogInner({
       setSubmitting(false);
     }
   }
+
+  const liveAmountMinor = React.useMemo(() => {
+    try {
+      const parsed = majorToMinor(amountStr);
+      return parsed > 0 ? parsed : target.suggestedAmountMinor;
+    } catch {
+      return target.suggestedAmountMinor;
+    }
+  }, [amountStr, target.suggestedAmountMinor]);
+
+  const showUpi =
+    target.currency.toUpperCase() === "INR" && Boolean(target.toUser.upiId);
 
   return (
     <Dialog
@@ -174,6 +197,21 @@ function SettleDialogInner({
             onChange={(e) => setNote(e.target.value)}
           />
         </div>
+
+        {showUpi && target.toUser.upiId ? (
+          <UpiQrCard
+            upiId={target.toUser.upiId}
+            payeeName={target.toUser.name}
+            amountMinor={liveAmountMinor}
+            currency={target.currency}
+            note={`${target.tripName} - Put Hisab`}
+          />
+        ) : target.currency.toUpperCase() === "INR" ? (
+          <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            {target.toUser.name} hasn&apos;t added a UPI ID yet. Add one in the
+            sidebar QR icon to get paid with 1-tap UPI links &amp; QR.
+          </p>
+        ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>

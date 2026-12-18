@@ -33,10 +33,16 @@ async function NewExpenseContent({
             where: { status: "ACTIVE" },
             include: {
               user: {
-                select: { id: true, name: true, avatarUrl: true },
+                select: { id: true, name: true, avatarUrl: true, isGuest: true },
               },
             },
             orderBy: { joinedAt: "asc" },
+          },
+          splitPresets: {
+            include: {
+              members: { select: { userId: true, weight: true } },
+            },
+            orderBy: { createdAt: "asc" },
           },
         },
       },
@@ -52,6 +58,12 @@ async function NewExpenseContent({
       userId: tm.user.id,
       name: tm.user.name,
       avatarUrl: tm.user.avatarUrl,
+      isGuest: tm.user.isGuest,
+    })),
+    presets: m.trip.splitPresets.map((p) => ({
+      id: p.id,
+      name: p.name,
+      members: p.members,
     })),
   }));
 

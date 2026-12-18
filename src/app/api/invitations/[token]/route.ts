@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/auth";
+import { claimGuestMemberInTrip } from "@/lib/services/guest-claim";
 
 export async function GET(
   _request: Request,
@@ -23,6 +24,9 @@ export async function GET(
         createdBy: {
           select: { name: true },
         },
+        guestUser: {
+          select: { id: true, name: true, isGuest: true },
+        },
       },
     });
 
@@ -40,11 +44,20 @@ export async function GET(
       );
     }
 
+    if (invitation.guestUserId && invitation.acceptedAt) {
+      return NextResponse.json(
+        { error: "This guest claim link has already been used" },
+        { status: 410 }
+      );
+    }
+
     return NextResponse.json({
       invitation: {
         id: invitation.id,
         trip: invitation.trip,
         invitedBy: invitation.createdBy.name,
+        claimGuestName:
+          invitation.guestUser?.isGuest ? invitation.guestUser.name : null,
         expiresAt: invitation.expiresAt,
       },
     });
@@ -67,7 +80,10 @@ export async function POST(
 
     const invitation = await prisma.invitation.findUnique({
       where: { token },
-      include: { trip: true },
+      include: {
+        trip: true,
+        guestUser: { select: { id: true, name: true, isGuest: true } },
+      },
     });
 
     if (!invitation) {
@@ -84,6 +100,13 @@ export async function POST(
       );
     }
 
+    if (invitation.guestUserId && invitation.acceptedAt) {
+      return NextResponse.json(
+        { error: "This guest claim link has already been used" },
+        { status: 410 }
+      );
+    }
+
     if (
       invitation.email &&
       invitation.email.toLowerCase() !== user.email?.toLowerCase()
@@ -94,40 +117,52 @@ export async function POST(
       );
     }
 
-    const existingMembership = await prisma.tripMember.findUnique({
-      where: {
-        tripId_userId: {
-          tripId: invitation.tripId,
-          userId: user.id,
-        },
-      },
-    });
-
     await prisma.$transaction(async (tx) => {
-      if (existingMembership) {
-        if (existingMembership.status !== "ACTIVE") {
-          await tx.tripMember.update({
-            where: { id: existingMembership.id },
-            data: { status: "ACTIVE", leftAt: null },
-          });
-        }
+      let claimedGuestName: string | null = null;
+
+      if (invitation.guestUserId && invitation.guestUser?.isGuest) {
+        const result = await claimGuestMemberInTrip(tx, {
+          tripId: invitation.tripId,
+          guestUserId: invitation.guestUserId,
+          targetUserId: user.id,
+        });
+        claimedGuestName = result.claimedGuestName;
       } else {
-        await tx.tripMember.create({
-          data: {
-            tripId: invitation.tripId,
-            userId: user.id,
-            role: "MEMBER",
-            status: "ACTIVE",
+        const existingMembership = await tx.tripMember.findUnique({
+          where: {
+            tripId_userId: {
+              tripId: invitation.tripId,
+              userId: user.id,
+            },
           },
         });
+
+        if (existingMembership) {
+          if (existingMembership.status !== "ACTIVE") {
+            await tx.tripMember.update({
+              where: { id: existingMembership.id },
+              data: { status: "ACTIVE", leftAt: null },
+            });
+          }
+        } else {
+          await tx.tripMember.create({
+            data: {
+              tripId: invitation.tripId,
+              userId: user.id,
+              role: "MEMBER",
+              status: "ACTIVE",
+            },
+          });
+        }
       }
 
-      if (!invitation.acceptedAt) {
+      if (!invitation.acceptedAt || invitation.guestUserId) {
         await tx.invitation.update({
           where: { id: invitation.id },
           data: {
             acceptedAt: new Date(),
             acceptedById: user.id,
+            guestUserId: null,
           },
         });
       }
@@ -136,10 +171,14 @@ export async function POST(
         data: {
           tripId: invitation.tripId,
           actorId: user.id,
-          action: "MEMBER_JOINED_VIA_INVITE",
+          action: claimedGuestName
+            ? "GUEST_CLAIMED_VIA_INVITE"
+            : "MEMBER_JOINED_VIA_INVITE",
           entityType: "TripMember",
           entityId: user.id,
-          summary: `${user.name} joined the trip via invite link`,
+          summary: claimedGuestName
+            ? `${user.name} joined and claimed ${claimedGuestName}'s expenses`
+            : `${user.name} joined the trip via invite link`,
         },
       });
     });

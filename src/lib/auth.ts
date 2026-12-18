@@ -81,6 +81,7 @@ export interface AuthenticatedUser {
   username: string;
   email: string | null;
   avatarUrl: string | null;
+  upiId: string | null;
   hasRecoveryCode: boolean;
 }
 
@@ -112,12 +113,19 @@ export const getCurrentUser = cache(
         username: true,
         email: true,
         avatarUrl: true,
+        upiId: true,
+        isGuest: true,
         sessionVersion: true,
         recoveryCodeHash: true,
       },
     });
 
-    if (!user || user.sessionVersion !== session.sessionVersion) {
+    if (
+      !user ||
+      user.isGuest ||
+      !user.username ||
+      user.sessionVersion !== session.sessionVersion
+    ) {
       return null;
     }
 
@@ -127,6 +135,7 @@ export const getCurrentUser = cache(
       username: user.username,
       email: user.email,
       avatarUrl: user.avatarUrl,
+      upiId: user.upiId,
       hasRecoveryCode: user.recoveryCodeHash !== null,
     };
   }

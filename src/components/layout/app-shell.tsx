@@ -12,11 +12,13 @@ import {
   LogOut,
   KeyRound,
   Loader2,
+  QrCode,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandMark, MilestoneIcon } from "@/components/brand/brand-mark";
 import { Avatar } from "@/components/ui/avatar";
 import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
+import { UpiDialog } from "@/components/auth/upi-dialog";
 import { Button } from "@/components/ui/button";
 import { loadPage } from "@/lib/load-page";
 import { toast } from "sonner";
@@ -56,6 +58,7 @@ export function AppShell({
   const pathname = usePathname();
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [recoveryOpen, setRecoveryOpen] = React.useState(false);
+  const [upiOpen, setUpiOpen] = React.useState(false);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -130,6 +133,8 @@ export function AppShell({
             <p className="truncate text-xs text-white/70">@{user.username}</p>
           </div>
           <AccountButtons
+            onUpi={() => setUpiOpen(true)}
+            hasUpi={Boolean(user.upiId)}
             onRecovery={() => setRecoveryOpen(true)}
             onLogout={handleLogout}
             loggingOut={loggingOut}
@@ -145,6 +150,8 @@ export function AppShell({
         <div className="flex items-center gap-1">
           <Avatar name={user.name} avatarUrl={user.avatarUrl} size="xs" />
           <AccountButtons
+            onUpi={() => setUpiOpen(true)}
+            hasUpi={Boolean(user.upiId)}
             onRecovery={() => setRecoveryOpen(true)}
             onLogout={handleLogout}
             loggingOut={loggingOut}
@@ -178,6 +185,12 @@ export function AppShell({
         onClose={() => setRecoveryOpen(false)}
         username={user.username}
         hasRecoveryCode={user.hasRecoveryCode}
+      />
+
+      <UpiDialog
+        open={upiOpen}
+        onClose={() => setUpiOpen(false)}
+        initialUpiId={user.upiId}
       />
 
       {/* Mobile bottom navigation */}
@@ -218,18 +231,37 @@ export function AppShell({
 }
 
 function AccountButtons({
+  onUpi,
+  hasUpi,
   onRecovery,
   onLogout,
   loggingOut,
 }: {
+  onUpi: () => void;
+  hasUpi: boolean;
   onRecovery: () => void;
   onLogout: () => void;
   loggingOut: boolean;
 }) {
   const className =
-    "flex h-10 w-9 cursor-pointer items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
+    "relative flex h-10 w-9 cursor-pointer items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50";
   return (
     <div className="flex">
+      <button
+        type="button"
+        onClick={onUpi}
+        title={hasUpi ? "Edit your UPI ID" : "Add your UPI ID for payments"}
+        aria-label={hasUpi ? "Edit your UPI ID" : "Add your UPI ID for payments"}
+        className={className}
+      >
+        <QrCode className="h-4 w-4" />
+        {!hasUpi && (
+          <span
+            aria-hidden="true"
+            className="absolute right-1.5 top-2 h-1.5 w-1.5 rounded-full bg-primary"
+          />
+        )}
+      </button>
       <button
         type="button"
         onClick={onRecovery}

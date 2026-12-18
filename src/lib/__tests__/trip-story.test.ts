@@ -30,6 +30,12 @@ function makeTrip(
     splitMethod: "EQUAL",
     expenseDate: day(i.date),
     receiptUrl: null,
+    taxMinor: 0,
+    discountMinor: 0,
+    isFlagged: false,
+    flagReason: null,
+    flaggedAt: null,
+    flaggedBy: null,
     createdAt: day(i.date),
     createdBy: { id: "a", name: "Asha Rao" },
     payers: [{ userId: "a", amountPaidMinor: i.amount, user: user(people[0]) }],
@@ -38,8 +44,10 @@ function makeTrip(
       userId: p.userId,
       amountOwedMinor: i.amount / 2,
       percentageBps: null,
+      shareWeightUnits: null,
       user: user(p),
     })),
+    items: [],
   }));
   return {
     trip: {
@@ -62,6 +70,7 @@ function makeTrip(
     ),
     // The service returns newest first
     expenses: expenses.reverse(),
+    presets: [],
     settlements: [],
     activityLogs: [],
   };

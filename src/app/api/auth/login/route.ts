@@ -38,11 +38,17 @@ export async function POST(request: Request) {
         username: true,
         avatarUrl: true,
         passwordHash: true,
+        isGuest: true,
         sessionVersion: true,
       },
     });
 
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    if (
+      !user ||
+      user.isGuest ||
+      !user.passwordHash ||
+      !(await verifyPassword(password, user.passwordHash))
+    ) {
       return NextResponse.json(
         { error: "Incorrect username or password" },
         { status: 401 }

@@ -31,6 +31,12 @@ export interface TripWithLedger {
     splitMethod: string;
     expenseDate: Date;
     receiptUrl: string | null;
+    taxMinor: number;
+    discountMinor: number;
+    isFlagged: boolean;
+    flagReason: string | null;
+    flaggedAt: Date | null;
+    flaggedBy: { id: string; name: string } | null;
     createdAt: Date;
     createdBy: { id: string; name: string };
     payers: Array<{
@@ -46,8 +52,21 @@ export interface TripWithLedger {
       userId: string;
       amountOwedMinor: number;
       percentageBps: number | null;
+      shareWeightUnits: number | null;
       user: { id: string; name: string; avatarUrl: string | null };
     }>;
+    items: Array<{
+      id: string;
+      name: string;
+      amountMinor: number;
+      sortOrder: number;
+      assignees: Array<{ userId: string }>;
+    }>;
+  }>;
+  presets: Array<{
+    id: string;
+    name: string;
+    members: Array<{ userId: string; weight: number }>;
   }>;
   settlements: Array<{
     id: string;
@@ -81,7 +100,14 @@ export async function getTripWithLedger(
       members: {
         include: {
           user: {
-            select: { id: true, name: true, username: true, avatarUrl: true },
+            select: {
+              id: true,
+              name: true,
+              username: true,
+              avatarUrl: true,
+              isGuest: true,
+              upiId: true,
+            },
           },
         },
         orderBy: { joinedAt: "asc" },
@@ -90,6 +116,7 @@ export async function getTripWithLedger(
         where: { isDeleted: false },
         include: {
           createdBy: { select: { id: true, name: true } },
+          flaggedBy: { select: { id: true, name: true } },
           payers: {
             include: {
               user: { select: { id: true, name: true, avatarUrl: true } },
@@ -100,14 +127,26 @@ export async function getTripWithLedger(
               user: { select: { id: true, name: true, avatarUrl: true } },
             },
           },
-          splits: {
-            include: {
-              user: { select: { id: true, name: true, avatarUrl: true } },
+            splits: {
+              include: {
+                user: { select: { id: true, name: true, avatarUrl: true } },
+              },
+            },
+            items: {
+              include: {
+                assignees: { select: { userId: true } },
+              },
+              orderBy: { sortOrder: "asc" },
             },
           },
+          orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
         },
-        orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
-      },
+        splitPresets: {
+          include: {
+            members: { select: { userId: true, weight: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        },
       settlements: {
         include: {
           fromUser: { select: { id: true, name: true, avatarUrl: true } },
@@ -140,9 +179,11 @@ export async function getTripWithLedger(
     trip.members.map((m) => ({
       userId: m.userId,
       name: m.user.name,
-      username: m.user.username,
+      username: m.user.username ?? "",
       avatarUrl: m.user.avatarUrl,
       status: m.status,
+      isGuest: m.user.isGuest,
+      upiId: m.user.upiId,
     })),
     trip.expenses.map((e) => ({
       id: e.id,
@@ -182,6 +223,7 @@ export async function getTripWithLedger(
     },
     ledger,
     expenses: trip.expenses,
+    presets: trip.splitPresets,
     settlements: trip.settlements,
     activityLogs: trip.activityLogs,
   };
@@ -233,8 +275,20 @@ export interface UserDashboardSummary {
     tripName: string;
     currency: string;
     transfer: SuggestedTransfer;
-    fromUser: { id: string; name: string; avatarUrl: string | null };
-    toUser: { id: string; name: string; avatarUrl: string | null };
+    fromUser: {
+      id: string;
+      name: string;
+      avatarUrl: string | null;
+      upiId?: string | null;
+      isGuest?: boolean;
+    };
+    toUser: {
+      id: string;
+      name: string;
+      avatarUrl: string | null;
+      upiId?: string | null;
+      isGuest?: boolean;
+    };
   }>;
   categoryBreakdown: Array<{
     category: string;
@@ -288,6 +342,8 @@ export async function getUserDashboardSummary(
                   name: true,
                   username: true,
                   avatarUrl: true,
+                  isGuest: true,
+                  upiId: true,
                 },
               },
             },
@@ -326,9 +382,11 @@ export async function getUserDashboardSummary(
       trip.members.map((tm) => ({
         userId: tm.userId,
         name: tm.user.name,
-        username: tm.user.username,
+        username: tm.user.username ?? "",
         avatarUrl: tm.user.avatarUrl,
         status: tm.status,
+        isGuest: tm.user.isGuest,
+        upiId: tm.user.upiId,
       })),
       trip.expenses.map((e) => ({
         id: e.id,
@@ -380,7 +438,13 @@ export async function getUserDashboardSummary(
     const userLookup = new Map(
       trip.members.map((tm) => [
         tm.userId,
-        { id: tm.user.id, name: tm.user.name, avatarUrl: tm.user.avatarUrl },
+        {
+          id: tm.user.id,
+          name: tm.user.name,
+          avatarUrl: tm.user.avatarUrl,
+          upiId: tm.user.upiId,
+          isGuest: tm.user.isGuest,
+        },
       ]),
     );
 

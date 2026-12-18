@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateItemizedSplits,
   calculateSplits,
   calculateTripLedger,
   simplifyDebts,
@@ -22,12 +23,18 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 describe("finance invariants (randomised)", () => {
   it("every split method sums exactly to the total and never goes negative", () => {
     const r = rng(42);
-    const methods: SplitMethodType[] = ["EQUAL", "EXACT", "UNEQUAL", "PERCENTAGE"];
+    const methods: SplitMethodType[] = [
+      "EQUAL",
+      "EXACT",
+      "UNEQUAL",
+      "PERCENTAGE",
+      "SHARES",
+    ];
     for (let n = 0; n < 5000; n++) {
       const total = int(r, 1, 5_000_000);
       const count = int(r, 1, 9);
       const ids = Array.from({ length: count }, (_, i) => `u${i}`);
-      const method = methods[int(r, 0, 3)];
+      const method = methods[int(r, 0, methods.length - 1)];
 
       let participants;
       if (method === "EQUAL") {
@@ -37,6 +44,11 @@ describe("finance invariants (randomised)", () => {
         const cuts = Array.from({ length: count - 1 }, () => int(r, 0, 10000)).sort((a, b) => a - b);
         const bps = [...cuts, 10000].map((c, i) => c - (i ? cuts[i - 1] : 0));
         participants = ids.map((userId, i) => ({ userId, percentageBps: bps[i] }));
+      } else if (method === "SHARES") {
+        participants = ids.map((userId) => ({
+          userId,
+          shareWeightUnits: int(r, 25, 1000),
+        }));
       } else {
         const cuts = Array.from({ length: count - 1 }, () => int(r, 0, total)).sort((a, b) => a - b);
         const owed = [...cuts, total].map((c, i) => c - (i ? cuts[i - 1] : 0));
@@ -58,6 +70,36 @@ describe("finance invariants (randomised)", () => {
           expect(Math.abs(s.amountOwedMinor - exact)).toBeLessThan(1);
         }
       }
+    }
+  });
+
+  it("itemized bills with random items, tax, and discount always sum to total and stay non-negative", () => {
+    const r = rng(123);
+    for (let n = 0; n < 3000; n++) {
+      const count = int(r, 1, 8);
+      const ids = Array.from({ length: count }, (_, i) => `u${i}`);
+      const itemCount = int(r, 1, 10);
+      const items = Array.from({ length: itemCount }, (_, k) => {
+        const assigned = ids.filter(() => r() < 0.5);
+        return {
+          name: `Item ${k + 1}`,
+          amountMinor: int(r, 1, 100_000),
+          userIds: assigned.length ? assigned : [ids[int(r, 0, count - 1)]],
+        };
+      });
+      const subtotal = sum(items.map((it) => it.amountMinor));
+      const taxMinor = int(r, 0, Math.floor(subtotal * 0.3));
+      const discountMinor = int(r, 0, subtotal + taxMinor - 1);
+      const totalAmountMinor = subtotal + taxMinor - discountMinor;
+
+      const out = calculateItemizedSplits({
+        totalAmountMinor,
+        items,
+        taxMinor,
+        discountMinor,
+      });
+      expect(sum(out.map((s) => s.amountOwedMinor))).toBe(totalAmountMinor);
+      for (const s of out) expect(s.amountOwedMinor).toBeGreaterThanOrEqual(0);
     }
   });
 

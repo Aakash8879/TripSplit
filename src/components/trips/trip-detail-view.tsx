@@ -4,13 +4,20 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Check,
   Clapperboard,
+  ExternalLink,
   FileDown,
+  Flag,
   Link2,
+  Pencil,
   Plus,
+  QrCode,
+  Search,
   Share2,
   UserPlus,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -33,12 +40,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Signboard } from "@/components/ui/signboard";
 import { AnimatedMoney } from "@/components/ui/animated-money";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EXPENSE_CATEGORIES } from "@/lib/categories";
+import { isInternalReceiptUrl } from "@/lib/receipt-image";
 import { buildTripFilm } from "@/lib/trip-film";
 import { buildTripSummary, whatsAppShareUrl } from "@/lib/trip-summary";
 import {
@@ -51,6 +60,13 @@ import type { TripWithLedger } from "@/lib/services/trip-ledger";
 import type { SplitMethodType } from "@/lib/finance/engine";
 
 type TabKey = "expenses" | "balances" | "settlements" | "members" | "activity";
+type QuickFilterKey =
+  | "all"
+  | "mine"
+  | "paid_by_me"
+  | "excluded"
+  | "receipt"
+  | "flagged";
 
 export function TripDetailView({
   data,
@@ -83,10 +99,50 @@ export function TripDetailView({
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = React.useState(false);
 
-  // Add friend / Invite state
+  // Search & filters for Expenses tab
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [quickFilter, setQuickFilter] = React.useState<QuickFilterKey>("all");
+  const [categoryFilter, setCategoryFilter] = React.useState<string>("ALL");
+  const [payerFilter, setPayerFilter] = React.useState<string>("ALL");
+
+  // Receipt preview modal
+  const [receiptPreview, setReceiptPreview] = React.useState<{
+    title: string;
+    url: string;
+    amountMinor: number;
+    currency: string;
+    externalFailed?: boolean;
+  } | null>(null);
+
+  // Flag expense modal
+  const [flagTarget, setFlagTarget] = React.useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [flagReason, setFlagReason] = React.useState("");
+  const [flagBusy, setFlagBusy] = React.useState(false);
+  const [flagError, setFlagError] = React.useState<string | null>(null);
+
+  // Add friend / Guest / Invite state
   const [friendUsername, setFriendUsername] = React.useState("");
+  const [guestName, setGuestName] = React.useState("");
+  const [guestUpiId, setGuestUpiId] = React.useState("");
+  const [addingGuest, setAddingGuest] = React.useState(false);
   const [canOfferInvite, setCanOfferInvite] = React.useState(false);
   const [generatingInvite, setGeneratingInvite] = React.useState(false);
+  const [claimingGuestId, setClaimingGuestId] = React.useState<string | null>(
+    null,
+  );
+  const [inviteLabel, setInviteLabel] = React.useState<string | null>(null);
+  const [editingGuest, setEditingGuest] = React.useState<{
+    userId: string;
+    name: string;
+    upiId: string;
+  } | null>(null);
+  const [savingGuestEdit, setSavingGuestEdit] = React.useState(false);
+  const [guestEditError, setGuestEditError] = React.useState<string | null>(
+    null,
+  );
   const [memberMsg, setMemberMsg] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -99,6 +155,80 @@ export function TripDetailView({
   const activeMembers = ledger.balances.filter((b) => b.status === "ACTIVE");
   const balanceByUserId = new Map(ledger.balances.map((b) => [b.userId, b]));
   const myBalance = balanceByUserId.get(currentUserId)?.netBalanceMinor ?? 0;
+
+  const flaggedCount = React.useMemo(
+    () => expenses.filter((e) => e.isFlagged).length,
+    [expenses],
+  );
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    quickFilter !== "all" ||
+    categoryFilter !== "ALL" ||
+    payerFilter !== "ALL";
+
+  const filteredExpenses = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return expenses.filter((exp) => {
+      if (categoryFilter !== "ALL" && exp.category !== categoryFilter) {
+        return false;
+      }
+      if (
+        payerFilter !== "ALL" &&
+        !exp.payers.some((p) => p.userId === payerFilter)
+      ) {
+        return false;
+      }
+      if (quickFilter === "mine") {
+        const involved =
+          exp.payers.some((p) => p.userId === currentUserId) ||
+          exp.splits.some((s) => s.userId === currentUserId);
+        if (!involved) return false;
+      } else if (quickFilter === "paid_by_me") {
+        if (!exp.payers.some((p) => p.userId === currentUserId)) return false;
+      } else if (quickFilter === "excluded") {
+        if (exp.splits.some((s) => s.userId === currentUserId)) return false;
+      } else if (quickFilter === "receipt") {
+        if (!exp.receiptUrl) return false;
+      } else if (quickFilter === "flagged") {
+        if (!exp.isFlagged) return false;
+      }
+
+      if (q) {
+        const haystack = [
+          exp.title,
+          exp.description ?? "",
+          exp.flagReason ?? "",
+          ...exp.payers.map((p) => p.user.name),
+          ...exp.participants.map((p) => p.user.name),
+          ...exp.items.map((it) => it.name),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    expenses,
+    searchQuery,
+    quickFilter,
+    categoryFilter,
+    payerFilter,
+    currentUserId,
+  ]);
+
+  const filteredTotalMinor = React.useMemo(
+    () => filteredExpenses.reduce((acc, e) => acc + e.amountMinor, 0),
+    [filteredExpenses],
+  );
+
+  function resetExpenseFilters() {
+    setSearchQuery("");
+    setQuickFilter("all");
+    setCategoryFilter("ALL");
+    setPayerFilter("ALL");
+  }
 
   async function handleAddMember(e: React.FormEvent) {
     e.preventDefault();
@@ -135,14 +265,92 @@ export function TripDetailView({
     }
   }
 
-  async function handleGenerateInvite() {
+  async function handleAddGuest(e: React.FormEvent) {
+    e.preventDefault();
     setMemberMsg(null);
-    setGeneratingInvite(true);
+    setCanOfferInvite(false);
+    setAddingGuest(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          guestName,
+          upiId: guestUpiId.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setMemberMsg({
+          type: "error",
+          text: json.error || "Could not add guest",
+        });
+        return;
+      }
+      setGuestName("");
+      setGuestUpiId("");
+      setMemberMsg({
+        type: "success",
+        text: `${json.friend.name} added as a guest`,
+      });
+      toast.success(`${json.friend.name} added to trip`);
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      setMemberMsg({ type: "error", text: "Network error" });
+    } finally {
+      setAddingGuest(false);
+    }
+  }
+
+  async function handleSaveGuestEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingGuest) return;
+    setGuestEditError(null);
+    setSavingGuestEdit(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}/members`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: editingGuest.userId,
+          guestName: editingGuest.name,
+          upiId: editingGuest.upiId.trim() || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setGuestEditError(json.error || "Could not update guest");
+        return;
+      }
+      toast.success("Guest updated");
+      setEditingGuest(null);
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      setGuestEditError("Network error");
+    } finally {
+      setSavingGuestEdit(false);
+    }
+  }
+
+  async function handleGenerateInvite(guest?: {
+    userId: string;
+    name: string;
+  }) {
+    setMemberMsg(null);
+    if (guest) {
+      setClaimingGuestId(guest.userId);
+    } else {
+      setGeneratingInvite(true);
+    }
     try {
       const res = await fetch(`/api/trips/${trip.id}/invitations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(guest ? { guestUserId: guest.userId } : {}),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -153,11 +361,18 @@ export function TripDetailView({
         return;
       }
       setInviteUrl(json.inviteUrl);
+      setInviteLabel(
+        guest ? `Claim link for ${guest.name} (single use)` : null,
+      );
       setCopiedInvite(false);
+      if (guest) {
+        toast.success(`Claim link ready for ${guest.name}`);
+      }
     } catch {
       setMemberMsg({ type: "error", text: "Network error" });
     } finally {
       setGeneratingInvite(false);
+      setClaimingGuestId(null);
     }
   }
 
@@ -284,6 +499,10 @@ export function TripDetailView({
       splitMethod: exp.splitMethod as SplitMethodType,
       expenseDate: new Date(exp.expenseDate).toISOString().slice(0, 10),
       receiptUrl: exp.receiptUrl,
+      taxMinor: exp.taxMinor,
+      discountMinor: exp.discountMinor,
+      isFlagged: exp.isFlagged,
+      flagReason: exp.flagReason,
       payers: exp.payers.map((p) => ({
         userId: p.userId,
         amountPaidMinor: p.amountPaidMinor,
@@ -292,8 +511,71 @@ export function TripDetailView({
         userId: s.userId,
         amountOwedMinor: s.amountOwedMinor,
         percentageBps: s.percentageBps,
+        shareWeightUnits: s.shareWeightUnits,
+      })),
+      items: exp.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        amountMinor: item.amountMinor,
+        assignees: item.assignees,
       })),
     });
+  }
+
+  async function handleSubmitFlag(e: React.FormEvent) {
+    e.preventDefault();
+    if (!flagTarget) return;
+    setFlagError(null);
+    setFlagBusy(true);
+    try {
+      const res = await fetch(
+        `/api/trips/${trip.id}/expenses/${flagTarget.id}/flag`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ flagged: true, reason: flagReason }),
+        },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFlagError(json.error || "Could not flag expense");
+        return;
+      }
+      toast.success("Expense flagged for review");
+      setFlagTarget(null);
+      setFlagReason("");
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      setFlagError("Network error while flagging expense");
+    } finally {
+      setFlagBusy(false);
+    }
+  }
+
+  async function handleResolveFlag(expenseId: string) {
+    try {
+      const res = await fetch(
+        `/api/trips/${trip.id}/expenses/${expenseId}/flag`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ flagged: false }),
+        },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Could not resolve flag");
+        return;
+      }
+      toast.success("Flag resolved");
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      toast.error("Network error while resolving flag");
+    }
   }
 
   return (
@@ -403,7 +685,14 @@ export function TripDetailView({
       >
         <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
           <TabsList>
-            <TabsTrigger value="expenses">Expenses</TabsTrigger>
+            <TabsTrigger value="expenses">
+              Expenses
+              {flaggedCount > 0 && (
+                <span className="rounded-md bg-warning/20 px-1.5 text-xs font-bold leading-5 text-warning-foreground">
+                  {flaggedCount}
+                </span>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="balances">Balances</TabsTrigger>
             <TabsTrigger value="settlements">
               Settle up
@@ -418,7 +707,7 @@ export function TripDetailView({
           </TabsList>
         </div>
 
-        <TabsContent value="expenses">
+        <TabsContent value="expenses" className="space-y-5">
           {expenses.length === 0 ? (
             <EmptyState
               title="The road starts here"
@@ -434,14 +723,153 @@ export function TripDetailView({
               }
             />
           ) : (
-            <ExpenseRoad
-              expenses={expenses}
-              trip={trip}
-              currentUserId={currentUserId}
-              canDelete={isOwner}
-              onEdit={startEditing}
-              onDelete={handleDeleteExpense}
-            />
+            <>
+              {/* Search & Filter Toolbar */}
+              <div className="space-y-3 rounded-2xl border border-border bg-card p-3.5 sm:p-4">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_11rem_11rem]">
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      placeholder="Search bills, items, notes, or friend…"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-9 pr-8"
+                      aria-label="Search expenses"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <Select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    aria-label="Filter by category"
+                  >
+                    <option value="ALL">All categories</option>
+                    {EXPENSE_CATEGORIES.map((cat) => (
+                      <option key={cat.value} value={cat.value}>
+                        {cat.label}
+                      </option>
+                    ))}
+                  </Select>
+
+                  <Select
+                    value={payerFilter}
+                    onChange={(e) => setPayerFilter(e.target.value)}
+                    aria-label="Filter by payer"
+                  >
+                    <option value="ALL">Paid by anyone</option>
+                    {ledger.balances.map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        Paid by {m.userId === currentUserId ? "you" : m.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: "All" },
+                        { id: "mine", label: "Involves me" },
+                        { id: "paid_by_me", label: "Paid by me" },
+                        { id: "excluded", label: "Not in split" },
+                        { id: "receipt", label: "Has receipt" },
+                        {
+                          id: "flagged",
+                          label:
+                            flaggedCount > 0
+                              ? `Flagged (${flaggedCount})`
+                              : "Flagged",
+                        },
+                      ] as const
+                    ).map((pill) => {
+                      const active = quickFilter === pill.id;
+                      return (
+                        <button
+                          key={pill.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setQuickFilter(pill.id)}
+                          className={cn(
+                            "cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                            active
+                              ? "border-foreground bg-primary/25 text-foreground"
+                              : "border-border bg-background text-muted-foreground hover:bg-muted",
+                          )}
+                        >
+                          {pill.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {hasActiveFilters && (
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="font-semibold tabular-nums text-muted-foreground">
+                        {filteredExpenses.length} of {expenses.length} ·{" "}
+                        {formatMinorCurrency(filteredTotalMinor, trip.currency)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={resetExpenseFilters}
+                        className="cursor-pointer font-bold text-sign underline-offset-4 hover:underline"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {filteredExpenses.length === 0 ? (
+                <EmptyState
+                  title="No matching expenses"
+                  description="Try clearing your search or changing the active filters."
+                  action={
+                    <Button variant="outline" onClick={resetExpenseFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <ExpenseRoad
+                  expenses={filteredExpenses}
+                  trip={trip}
+                  currentUserId={currentUserId}
+                  canDelete={isOwner}
+                  onEdit={startEditing}
+                  onDelete={handleDeleteExpense}
+                  onViewReceipt={(exp) => {
+                    if (!exp.receiptUrl) return;
+                    setReceiptPreview({
+                      title: exp.title,
+                      url: exp.receiptUrl,
+                      amountMinor: exp.amountMinor,
+                      currency: exp.currency,
+                    });
+                  }}
+                  onFlag={(exp) => {
+                    setFlagError(null);
+                    setFlagReason("");
+                    setFlagTarget({ id: exp.id, title: exp.title });
+                  }}
+                  onResolveFlag={handleResolveFlag}
+                />
+              )}
+            </>
           )}
         </TabsContent>
 
@@ -461,6 +889,34 @@ export function TripDetailView({
         </TabsContent>
 
         <TabsContent value="settlements" className="space-y-6">
+          {flaggedCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle
+                  className="h-4 w-4 shrink-0 text-warning"
+                  aria-hidden="true"
+                />
+                <p className="font-semibold">
+                  {flaggedCount === 1
+                    ? "1 expense is flagged for review"
+                    : `${flaggedCount} expenses are flagged for review`}{" "}
+                  — check before final payments.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setQuickFilter("flagged");
+                  setActiveTab("expenses");
+                }}
+              >
+                Review flagged
+              </Button>
+            </div>
+          )}
+
           <Card>
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
               <div>
@@ -494,11 +950,15 @@ export function TripDetailView({
                     id: from.userId,
                     name: from.name,
                     avatarUrl: from.avatarUrl,
+                    upiId: from.upiId,
+                    isGuest: from.isGuest,
                   };
                   const toUser = {
                     id: to.userId,
                     name: to.name,
                     avatarUrl: to.avatarUrl,
+                    upiId: to.upiId,
+                    isGuest: to.isGuest,
                   };
                   return (
                     <TransferRow
@@ -562,23 +1022,67 @@ export function TripDetailView({
                   <div className="flex items-center gap-3 min-w-0">
                     <Avatar name={m.name} avatarUrl={m.avatarUrl} size="sm" />
                     <div className="min-w-0">
-                      <p className="truncate font-semibold">
-                        {m.name}
-                        {m.userId === currentUserId && (
-                          <span className="ml-1.5 text-sm font-normal text-muted-foreground">
-                            (you)
-                          </span>
-                        )}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-semibold">
+                          {m.name}
+                          {m.userId === currentUserId && (
+                            <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+                              (you)
+                            </span>
+                          )}
+                        </p>
+                        {m.isGuest && <Badge variant="outline">Guest</Badge>}
+                      </div>
                       <p className="truncate text-sm text-muted-foreground">
-                        {m.username && `@${m.username}`}
+                        {m.username
+                          ? `@${m.username}`
+                          : m.isGuest
+                            ? "No account yet"
+                            : ""}
+                        {m.upiId ? ` · UPI: ${m.upiId}` : ""}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
                     {m.userId === trip.createdById && <Badge>Organiser</Badge>}
                     {m.status === "INACTIVE" && (
                       <Badge variant="outline">Left</Badge>
+                    )}
+                    {m.isGuest && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setGuestEditError(null);
+                            setEditingGuest({
+                              userId: m.userId,
+                              name: m.name,
+                              upiId: m.upiId ?? "",
+                            });
+                          }}
+                          aria-label={`Edit guest ${m.name}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          loading={claimingGuestId === m.userId}
+                          onClick={() =>
+                            void handleGenerateInvite({
+                              userId: m.userId,
+                              name: m.name,
+                            })
+                          }
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          Claim link
+                        </Button>
+                      </>
                     )}
                     {m.userId !== trip.createdById &&
                       (isOwner || m.userId === currentUserId) && (
@@ -626,20 +1130,75 @@ export function TripDetailView({
               )}
 
               {canOfferInvite && !inviteUrl && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={handleGenerateInvite}
-                  loading={generatingInvite}
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                  Create an invite link for them
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setGuestName(friendUsername.replace(/^@/, "").trim());
+                      setCanOfferInvite(false);
+                      setMemberMsg(null);
+                    }}
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Add as guest now
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void handleGenerateInvite()}
+                    loading={generatingInvite}
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    Create an invite link
+                  </Button>
+                </div>
               )}
 
-              <form onSubmit={handleAddMember} className="space-y-2.5">
-                <Label htmlFor="friend-username">Their username</Label>
+              <form onSubmit={handleAddGuest} className="space-y-2.5">
+                <Label htmlFor="guest-name">
+                  Add a guest (no account needed)
+                </Label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    required
+                    placeholder="Friend's name (e.g. Rohan)"
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    id="guest-name"
+                  />
+                  <Input
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="UPI ID (optional)"
+                    value={guestUpiId}
+                    onChange={(e) => setGuestUpiId(e.target.value)}
+                    aria-label="Guest UPI ID (optional)"
+                  />
+                  <Button
+                    type="submit"
+                    loading={addingGuest}
+                    className="shrink-0"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    {addingGuest ? "Adding…" : "Add guest"}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Split bills with them right away. Send a Claim link anytime if
+                  they create an account later.
+                </p>
+              </form>
+
+              <form
+                onSubmit={handleAddMember}
+                className="space-y-2.5 border-t border-border pt-4"
+              >
+                <Label htmlFor="friend-username">
+                  Or add by Put Hisab username
+                </Label>
                 <div className="flex gap-2">
                   <Input
                     required
@@ -651,7 +1210,7 @@ export function TripDetailView({
                     onChange={(e) => setFriendUsername(e.target.value)}
                     id="friend-username"
                   />
-                  <Button type="submit" loading={addingMember}>
+                  <Button type="submit" variant="outline" loading={addingMember}>
                     <UserPlus className="h-4 w-4" />
                     {addingMember ? "Adding…" : "Add"}
                   </Button>
@@ -660,42 +1219,49 @@ export function TripDetailView({
 
               <div className="border-t border-border pt-4 space-y-2.5">
                 <p className="text-sm text-muted-foreground">
-                  Not on Put Hisab yet? Send a link they can use to join. It
-                  works for 7 days.
+                  Or send a general invite link they can use to join. It works
+                  for 7 days.
                 </p>
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={handleGenerateInvite}
+                  onClick={() => void handleGenerateInvite()}
                   loading={generatingInvite}
                 >
                   <Link2 className="h-4 w-4" />
                   Create invite link
                 </Button>
                 {inviteUrl && (
-                  <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/60 p-2">
-                    <input
-                      readOnly
-                      value={inviteUrl}
-                      aria-label="Invite link"
-                      onFocus={(e) => e.target.select()}
-                      className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={handleCopyInvite}
-                    >
-                      {copiedInvite ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          Copied
-                        </>
-                      ) : (
-                        "Copy"
-                      )}
-                    </Button>
+                  <div className="space-y-1.5">
+                    {inviteLabel && (
+                      <p className="text-xs font-semibold text-sign">
+                        {inviteLabel}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/60 p-2">
+                      <input
+                        readOnly
+                        value={inviteUrl}
+                        aria-label="Invite link"
+                        onFocus={(e) => e.target.select()}
+                        className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={handleCopyInvite}
+                      >
+                        {copiedInvite ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            Copied
+                          </>
+                        ) : (
+                          "Copy"
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -761,7 +1327,9 @@ export function TripDetailView({
                   userId: m.userId,
                   name: m.name,
                   avatarUrl: m.avatarUrl,
+                  isGuest: m.isGuest,
                 })),
+                presets: data.presets,
               },
             ]}
             currentUserId={currentUserId}
@@ -781,6 +1349,185 @@ export function TripDetailView({
         target={settleTarget}
         onClose={() => setSettleTarget(null)}
       />
+
+      {/* Edit Guest Dialog */}
+      <Dialog
+        open={Boolean(editingGuest)}
+        onClose={() => setEditingGuest(null)}
+        title="Edit guest"
+        description="Update their display name or UPI ID for INR settlements."
+      >
+        {editingGuest && (
+          <form onSubmit={handleSaveGuestEdit} className="space-y-4">
+            {guestEditError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-negative/25 bg-negative/8 px-3 py-2 text-sm font-medium text-negative"
+              >
+                {guestEditError}
+              </p>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-guest-name">Name</Label>
+              <Input
+                id="edit-guest-name"
+                required
+                value={editingGuest.name}
+                onChange={(e) =>
+                  setEditingGuest((prev) =>
+                    prev ? { ...prev, name: e.target.value } : null,
+                  )
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-guest-upi">UPI ID (optional)</Label>
+              <Input
+                id="edit-guest-upi"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="name@okicici"
+                value={editingGuest.upiId}
+                onChange={(e) =>
+                  setEditingGuest((prev) =>
+                    prev ? { ...prev, upiId: e.target.value } : null,
+                  )
+                }
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingGuestEdit}
+                onClick={() => setEditingGuest(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={savingGuestEdit}>
+                <QrCode className="h-4 w-4" />
+                Save
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
+      {/* Flag Expense Dialog */}
+      <Dialog
+        open={Boolean(flagTarget)}
+        onClose={() => {
+          if (!flagBusy) setFlagTarget(null);
+        }}
+        title="Flag expense for review"
+        description={
+          flagTarget
+            ? `Let the group know what needs checking on "${flagTarget.title}".`
+            : undefined
+        }
+      >
+        <form onSubmit={handleSubmitFlag} className="space-y-4">
+          {flagError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-negative/25 bg-negative/8 px-3 py-2 text-sm font-medium text-negative"
+            >
+              {flagError}
+            </p>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="flag-reason">What looks off?</Label>
+            <Input
+              id="flag-reason"
+              required
+              placeholder="e.g. Cab was ₹1,200 not ₹2,100, or I wasn't in this split"
+              value={flagReason}
+              onChange={(e) => setFlagReason(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={flagBusy}
+              onClick={() => setFlagTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={flagBusy}>
+              <Flag className="h-4 w-4" />
+              Flag expense
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Receipt Preview Dialog */}
+      <Dialog
+        open={Boolean(receiptPreview)}
+        onClose={() => setReceiptPreview(null)}
+        title={receiptPreview ? `Receipt · ${receiptPreview.title}` : "Receipt"}
+        description={
+          receiptPreview
+            ? formatMinorCurrency(
+                receiptPreview.amountMinor,
+                receiptPreview.currency,
+              )
+            : undefined
+        }
+        className="sm:max-w-xl"
+      >
+        {receiptPreview && (
+          <div className="space-y-4">
+            {!receiptPreview.externalFailed ? (
+              <div className="overflow-hidden rounded-xl border border-border bg-muted/40">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={receiptPreview.url}
+                  alt={`Receipt for ${receiptPreview.title}`}
+                  onError={() =>
+                    setReceiptPreview((prev) =>
+                      prev ? { ...prev, externalFailed: true } : null,
+                    )
+                  }
+                  className="max-h-[65vh] w-full object-contain"
+                />
+              </div>
+            ) : (
+              <p className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+                This receipt is an external link that couldn&apos;t be previewed
+                inline.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {!isInternalReceiptUrl(receiptPreview.url) ? (
+                <Button asChild variant="outline" size="sm">
+                  <a
+                    href={receiptPreview.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Open link
+                  </a>
+                </Button>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  Stored privately for trip members
+                </span>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setReceiptPreview(null)}
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
 
       {/* Confirmation Dialog */}
       <Dialog

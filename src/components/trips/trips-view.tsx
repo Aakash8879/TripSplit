@@ -41,6 +41,7 @@ export function TripsView({
   const [budgetStr, setBudgetStr] = React.useState("");
   const [currency, setCurrency] = React.useState("INR");
   const [friendsInput, setFriendsInput] = React.useState("");
+  const [guestsInput, setGuestsInput] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [archivingTripId, setArchivingTripId] = React.useState<string | null>(
@@ -76,6 +77,11 @@ export function TripsView({
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const guestNames = guestsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/trips", {
@@ -90,6 +96,7 @@ export function TripsView({
           budgetMinor,
           currency,
           memberUsernames,
+          guestNames,
         }),
       });
       const data = await res.json();
@@ -103,6 +110,7 @@ export function TripsView({
       setDescription("");
       setBudgetStr("");
       setFriendsInput("");
+      setGuestsInput("");
       toast.success("Trip created");
       React.startTransition(() => {
         router.push(`/trips/${data.trip.id}`);
@@ -321,6 +329,22 @@ export function TripsView({
                 onChange={(e) => setBudgetStr(e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="trip-guests">
+              Guests without accounts (optional)
+            </Label>
+            <Input
+              id="trip-guests"
+              placeholder="Rohan, Priya, Amit"
+              value={guestsInput}
+              onChange={(e) => setGuestsInput(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Separate names with commas. They can claim their expenses later via
+              an invite link.
+            </p>
           </div>
 
           <div className="space-y-1.5">
