@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: "Live HTTPS URL of deployed Put Hisab app (e.g. https://put-hisab.vercel.app)"
+        description: "Live HTTPS URL of deployed Put Hisab app (e.g. https://hisab-two-olive.vercel.app)"
         required: false
         default: ""
   push:
@@ -36,6 +36,8 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install dependencies
         run: npm ci
