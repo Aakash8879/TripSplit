@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
+import { dispatchNotifications } from "@/lib/services/notifications";
 
 const flagSchema = z.discriminatedUnion("flagged", [
   z.object({
@@ -24,11 +25,16 @@ export async function POST(
   try {
     const user = await requireApiUser();
     const { tripId, expenseId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const caller = await requireTripMember(tripId, user.id);
 
     const existing = await prisma.expense.findFirst({
       where: { id: expenseId, tripId, isDeleted: false },
-      select: { id: true, title: true },
+      select: {
+        id: true,
+        title: true,
+        payers: { select: { userId: true } },
+        participants: { select: { userId: true } },
+      },
     });
 
     if (!existing) {
@@ -77,6 +83,21 @@ export async function POST(
 
       return expense;
     });
+
+    if (parsed.data.flagged) {
+      await dispatchNotifications({
+        actorId: user.id,
+        tripId,
+        recipientUserIds: [
+          ...existing.payers.map((p) => p.userId),
+          ...existing.participants.map((p) => p.userId),
+        ],
+        type: "EXPENSE_FLAGGED",
+        title: `Expense flagged in ${caller.trip.name}`,
+        body: `${user.name} flagged "${existing.title}": ${parsed.data.reason}`,
+        href: `/trips/${tripId}`,
+      });
+    }
 
     return NextResponse.json({ expense: updated });
   } catch (error) {

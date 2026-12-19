@@ -7,6 +7,7 @@ import {
   optionalUpiIdSchema,
   usernameSchema,
 } from "@/lib/validation";
+import { dispatchNotifications } from "@/lib/services/notifications";
 
 const addUsernameMemberSchema = z.object({
   username: usernameSchema,
@@ -31,7 +32,7 @@ export async function POST(
   try {
     const user = await requireApiUser();
     const { tripId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const caller = await requireTripMember(tripId, user.id);
 
     const body = await request.json().catch(() => null);
 
@@ -159,6 +160,16 @@ export async function POST(
       });
 
       return m;
+    });
+
+    await dispatchNotifications({
+      actorId: user.id,
+      tripId,
+      recipientUserIds: [friend.id],
+      type: "TRIP_MEMBER_ADDED",
+      title: `Added to ${caller.trip.name}`,
+      body: `${user.name} added you to ${caller.trip.name}`,
+      href: `/trips/${tripId}`,
     });
 
     return NextResponse.json({ membership, friend }, { status: 201 });

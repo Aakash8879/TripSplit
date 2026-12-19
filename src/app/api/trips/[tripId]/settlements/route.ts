@@ -8,6 +8,10 @@ import {
   validateAdvanceTransfer,
   validateSettlementAgainstLedger,
 } from "@/lib/finance/engine";
+import {
+  dispatchNotifications,
+  formatNotificationAmount,
+} from "@/lib/services/notifications";
 
 const settlementSchema = z.object({
   fromUserId: z.string().min(1),
@@ -200,6 +204,35 @@ export async function POST(
 
       return created;
     });
+
+    const amountLabel = formatNotificationAmount(
+      settlement.amountMinor,
+      settlement.currency
+    );
+    if (settlement.status === "PENDING") {
+      await dispatchNotifications({
+        actorId: user.id,
+        tripId,
+        recipientUserIds: [settlement.toUserId],
+        type: "PAYMENT_PENDING",
+        title: `Confirm payment in ${membership.trip.name}`,
+        body: `${user.name} marked ${amountLabel} as paid — tap to confirm`,
+        href: `/trips/${tripId}?tab=settlements`,
+      });
+    } else {
+      await dispatchNotifications({
+        actorId: user.id,
+        tripId,
+        recipientUserIds: [settlement.fromUserId, settlement.toUserId],
+        type: "PAYMENT_RECORDED",
+        title:
+          settlement.kind === "ADVANCE"
+            ? `Pool advance in ${membership.trip.name}`
+            : `Payment recorded in ${membership.trip.name}`,
+        body: `${user.name} recorded ${amountLabel} (${settlement.kind === "ADVANCE" ? "pool advance" : "settlement"})`,
+        href: `/trips/${tripId}?tab=settlements`,
+      });
+    }
 
     return NextResponse.json({ settlement }, { status: 201 });
   } catch (error) {

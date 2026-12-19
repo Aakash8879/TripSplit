@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/auth";
 import { claimGuestMemberInTrip } from "@/lib/services/guest-claim";
+import {
+  dispatchNotifications,
+  getActiveTripMemberIds,
+} from "@/lib/services/notifications";
 
 export async function GET(
   _request: Request,
@@ -181,6 +185,17 @@ export async function POST(
             : `${user.name} joined the trip via invite link`,
         },
       });
+    });
+
+    const activeIds = await getActiveTripMemberIds(invitation.tripId);
+    await dispatchNotifications({
+      actorId: user.id,
+      tripId: invitation.tripId,
+      recipientUserIds: activeIds,
+      type: "TRIP_INVITE_JOINED",
+      title: `Friend joined ${invitation.trip.name}`,
+      body: `${user.name} joined ${invitation.trip.name}`,
+      href: `/trips/${invitation.tripId}?tab=members`,
     });
 
     return NextResponse.json({ tripId: invitation.tripId });

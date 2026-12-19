@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
+import {
+  dispatchNotifications,
+  formatNotificationAmount,
+} from "@/lib/services/notifications";
 
 const actionSchema = z
   .object({
@@ -78,6 +82,16 @@ export async function PATCH(
         return s;
       });
 
+      await dispatchNotifications({
+        actorId: user.id,
+        tripId,
+        recipientUserIds: [existing.fromUserId],
+        type: "PAYMENT_CONFIRMED",
+        title: `Payment confirmed in ${caller.trip.name}`,
+        body: `${user.name} confirmed your ${formatNotificationAmount(existing.amountMinor, existing.currency)} payment`,
+        href: `/trips/${tripId}?tab=settlements`,
+      });
+
       return NextResponse.json({ settlement: confirmed });
     }
 
@@ -109,6 +123,16 @@ export async function PATCH(
       });
 
       return s;
+    });
+
+    await dispatchNotifications({
+      actorId: user.id,
+      tripId,
+      recipientUserIds: [existing.fromUserId, existing.toUserId],
+      type: "PAYMENT_REVERSED",
+      title: `Payment reversed in ${caller.trip.name}`,
+      body: `${user.name} reversed ${existing.fromUser.name} → ${existing.toUser.name} (${formatNotificationAmount(existing.amountMinor, existing.currency)})`,
+      href: `/trips/${tripId}?tab=settlements`,
     });
 
     return NextResponse.json({ settlement: updated });

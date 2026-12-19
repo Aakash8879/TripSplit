@@ -5,6 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
 import { safeReceiptUrlSchema } from "@/lib/validation";
 import { resolveExpenseMoneyAndSplits } from "@/lib/services/expense-payload";
+import {
+  dispatchNotifications,
+  formatNotificationAmount,
+} from "@/lib/services/notifications";
 
 const expenseItemSchema = z.object({
   name: z.string().trim().min(1, "Item name is required").max(120),
@@ -273,6 +277,19 @@ export async function POST(
       });
 
       return created;
+    });
+
+    await dispatchNotifications({
+      actorId: user.id,
+      tripId,
+      recipientUserIds: [
+        ...expense.payers.map((p) => p.userId),
+        ...expense.splits.map((s) => s.userId),
+      ],
+      type: "EXPENSE_ADDED",
+      title: `New expense in ${membership.trip.name}`,
+      body: `${user.name} added "${expense.title}" (${formatNotificationAmount(expense.amountMinor, expense.currency)})`,
+      href: `/trips/${tripId}`,
     });
 
     return NextResponse.json({ expense }, { status: 201 });

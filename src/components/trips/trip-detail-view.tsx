@@ -76,13 +76,20 @@ type QuickFilterKey =
 export function TripDetailView({
   data,
   currentUserId,
+  initialTab = "expenses",
 }: {
   data: TripWithLedger;
   currentUserId: string;
+  initialTab?: TabKey;
 }) {
   const router = useRouter();
   const isOwner = data.trip.createdById === currentUserId;
-  const [activeTab, setActiveTab] = React.useState<TabKey>("expenses");
+  const [prevInitialTab, setPrevInitialTab] = React.useState<TabKey>(initialTab);
+  const [activeTab, setActiveTab] = React.useState<TabKey>(initialTab);
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
+    setActiveTab(initialTab);
+  }
 
   const [filmOpen, setFilmOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);

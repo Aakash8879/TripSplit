@@ -6,6 +6,10 @@ import { safeReceiptUrlSchema } from "@/lib/validation";
 import { buildExpenseUpdateDiff } from "@/lib/services/expense-diff";
 import { resolveExpenseMoneyAndSplits } from "@/lib/services/expense-payload";
 import { cleanupOrphanedReceipt } from "@/lib/services/receipt-cleanup";
+import {
+  dispatchNotifications,
+  formatNotificationAmount,
+} from "@/lib/services/notifications";
 
 const expenseItemSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -299,6 +303,19 @@ export async function PATCH(
       });
 
       return expense;
+    });
+
+    await dispatchNotifications({
+      actorId: user.id,
+      tripId,
+      recipientUserIds: [
+        ...validatedPayers.map((p) => p.userId),
+        ...calculatedSplits.map((s) => s.userId),
+      ],
+      type: "EXPENSE_UPDATED",
+      title: `Expense updated in ${membership.trip.name}`,
+      body: `${user.name} updated "${updated.title}" (${formatNotificationAmount(updated.amountMinor, updated.currency)})`,
+      href: `/trips/${tripId}`,
     });
 
     return NextResponse.json({ expense: updated });

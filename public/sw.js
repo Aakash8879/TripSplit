@@ -76,3 +76,67 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "Put Hisab",
+    body: "You have a new trip update.",
+    url: "/dashboard",
+    tag: "put-hisab-update",
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    }
+  } catch {
+    if (event.data) {
+      payload.body = event.data.text();
+    }
+  }
+
+  const safeUrl =
+    typeof payload.url === "string" && payload.url.startsWith("/")
+      ? payload.url
+      : "/dashboard";
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title || "Put Hisab", {
+      body: payload.body || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icon.svg",
+      tag: payload.tag || "put-hisab-update",
+      data: { url: safeUrl },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetPath =
+    event.notification.data &&
+    typeof event.notification.data.url === "string" &&
+    event.notification.data.url.startsWith("/")
+      ? event.notification.data.url
+      : "/dashboard";
+  const targetUrl = new URL(targetPath, self.location.origin).toString();
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clients) => {
+        for (const client of clients) {
+          if (client.url.startsWith(self.location.origin) && "focus" in client) {
+            if ("navigate" in client) {
+              client.navigate(targetUrl).catch(() => null);
+            }
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      })
+  );
+});

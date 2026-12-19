@@ -24,6 +24,11 @@ import { Button } from "@/components/ui/button";
 import { loadPage } from "@/lib/load-page";
 import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
+import {
+  NotificationBellButton,
+  NotificationDialog,
+  useNotificationCenter,
+} from "@/components/layout/notification-center";
 import type { AuthenticatedUser } from "@/lib/auth";
 
 const NAV_ITEMS = [
@@ -60,6 +65,7 @@ export function AppShell({
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [recoveryOpen, setRecoveryOpen] = React.useState(false);
   const [upiOpen, setUpiOpen] = React.useState(false);
+  const notifications = useNotificationCenter();
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -127,19 +133,27 @@ export function AppShell({
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2.5 px-5 py-5">
-          <Avatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold">{user.name}</p>
-            <p className="truncate text-xs text-white/70">@{user.username}</p>
+        <div className="space-y-2 px-4 py-4">
+          <div className="flex items-center gap-2.5">
+            <Avatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold">{user.name}</p>
+              <p className="truncate text-xs text-white/70">@{user.username}</p>
+            </div>
+            <NotificationBellButton
+              unreadCount={notifications.unreadCount}
+              onClick={() => notifications.setOpen(true)}
+            />
           </div>
-          <AccountButtons
-            onUpi={() => setUpiOpen(true)}
-            hasUpi={Boolean(user.upiId)}
-            onRecovery={() => setRecoveryOpen(true)}
-            onLogout={handleLogout}
-            loggingOut={loggingOut}
-          />
+          <div className="flex justify-end">
+            <AccountButtons
+              onUpi={() => setUpiOpen(true)}
+              hasUpi={Boolean(user.upiId)}
+              onRecovery={() => setRecoveryOpen(true)}
+              onLogout={handleLogout}
+              loggingOut={loggingOut}
+            />
+          </div>
         </div>
       </aside>
 
@@ -148,8 +162,12 @@ export function AppShell({
         <Link href="/dashboard" className="min-w-0 shrink">
           <BrandMark />
         </Link>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <Avatar name={user.name} avatarUrl={user.avatarUrl} size="xs" />
+          <NotificationBellButton
+            unreadCount={notifications.unreadCount}
+            onClick={() => notifications.setOpen(true)}
+          />
           <AccountButtons
             onUpi={() => setUpiOpen(true)}
             hasUpi={Boolean(user.upiId)}
@@ -197,6 +215,8 @@ export function AppShell({
         onClose={() => setUpiOpen(false)}
         initialUpiId={user.upiId}
       />
+
+      <NotificationDialog center={notifications} />
 
       {/* Mobile bottom navigation */}
       <nav
