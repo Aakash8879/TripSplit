@@ -23,6 +23,7 @@ export interface SettlementHistoryItem {
   tripName: string;
   amountMinor: number;
   currency: string;
+  kind?: string;
   status: string;
   note: string | null;
   settledAt: Date;

@@ -5,15 +5,20 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-const CURRENCY_LOCALES: Record<string, { locale: string; symbol: string }> = {
+export const CURRENCY_LOCALES: Record<string, { locale: string; symbol: string }> = {
   INR: { locale: "en-IN", symbol: "₹" },
   USD: { locale: "en-US", symbol: "$" },
   EUR: { locale: "de-DE", symbol: "€" },
   GBP: { locale: "en-GB", symbol: "£" },
-  JPY: { locale: "ja-JP", symbol: "¥" },
   THB: { locale: "th-TH", symbol: "฿" },
   AED: { locale: "en-AE", symbol: "AED " },
   SGD: { locale: "en-SG", symbol: "S$" },
+  JPY: { locale: "ja-JP", symbol: "¥" },
+  AUD: { locale: "en-AU", symbol: "A$" },
+  CAD: { locale: "en-CA", symbol: "C$" },
+  MYR: { locale: "ms-MY", symbol: "RM" },
+  VND: { locale: "vi-VN", symbol: "₫" },
+  IDR: { locale: "id-ID", symbol: "Rp" },
 };
 
 /**

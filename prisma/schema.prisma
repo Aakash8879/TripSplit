@@ -45,6 +45,11 @@ enum SettlementStatus {
   REVERSED
 }
 
+enum SettlementKind {
+  SETTLEMENT
+  ADVANCE
+}
+
 model User {
   id               String   @id @default(cuid())
   name             String
@@ -133,9 +138,12 @@ model Expense {
   tripId         String
   title          String
   description    String?
-  amountMinor    Int
-  currency       String          @default("INR")
-  category       ExpenseCategory @default(OTHER)
+  amountMinor         Int
+  currency            String          @default("INR")
+  originalAmountMinor Int?
+  originalCurrency    String?
+  fxRateMicros        Int?
+  category            ExpenseCategory @default(OTHER)
   splitMethod    SplitMethod     @default(EQUAL)
   expenseDate    DateTime        @default(now())
   receiptUrl     String?
@@ -279,6 +287,7 @@ model Settlement {
   toUserId       String
   amountMinor    Int
   currency       String           @default("INR")
+  kind           SettlementKind   @default(SETTLEMENT)
   status         SettlementStatus @default(COMPLETED)
   note           String?
   idempotencyKey String?

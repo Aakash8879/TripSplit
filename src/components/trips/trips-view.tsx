@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { TripMilestone } from "@/components/trips/trip-milestone";
 import { usePdfDownload } from "@/components/trips/use-pdf-download";
+import { SUPPORTED_CURRENCIES } from "@/lib/fx";
 import { majorToMinor } from "@/lib/utils";
 import type { UserDashboardSummary } from "@/lib/services/trip-ledger";
 
@@ -309,7 +310,7 @@ export function TripsView({
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
               >
-                {["INR", "USD", "EUR", "GBP", "THB", "AED", "SGD"].map((c) => (
+                {SUPPORTED_CURRENCIES.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>

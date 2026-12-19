@@ -59,7 +59,7 @@ function assertSafeNonNegativeInt(value: number, label: string): void {
  * Distributes `totalMinor` across `entries` proportionally to integer `weight`
  * using BigInt-safe Hamilton (largest remainder) rounding.
  */
-function allocateByWeights(
+export function allocateByWeights(
   totalMinor: number,
   entries: Array<{ userId: string; weight: number }>
 ): Map<string, number> {
@@ -409,7 +409,18 @@ export interface LedgerSettlementInput {
   fromUserId: string;
   toUserId: string;
   amountMinor: number;
+  kind?: "SETTLEMENT" | "ADVANCE";
   status: "COMPLETED" | "REVERSED";
+}
+
+export interface PoolHolderSummary {
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  advancesReceivedMinor: number;
+  totalPaidMinor: number;
+  /** advancesReceived - totalPaid; > 0 means advance cash still remaining with this holder */
+  remainingPoolMinor: number;
 }
 
 export interface MemberBalance {
@@ -438,6 +449,8 @@ export interface SuggestedTransfer {
 
 export interface TripLedgerResult {
   totalExpenditureMinor: number;
+  totalAdvancesMinor: number;
+  poolHolders: PoolHolderSummary[];
   balances: MemberBalance[];
   suggestedTransfers: SuggestedTransfer[];
 }
@@ -509,12 +522,23 @@ export function calculateTripLedger(
     }
   }
 
+  let totalAdvancesMinor = 0;
+  const advancesReceivedByUser = new Map<string, number>();
+
   for (const settlement of settlements) {
     if (settlement.status !== "COMPLETED") continue;
     ensureEntry(settlement.fromUserId).settlementsPaidMinor +=
       settlement.amountMinor;
     ensureEntry(settlement.toUserId).settlementsReceivedMinor +=
       settlement.amountMinor;
+    if (settlement.kind === "ADVANCE") {
+      totalAdvancesMinor += settlement.amountMinor;
+      advancesReceivedByUser.set(
+        settlement.toUserId,
+        (advancesReceivedByUser.get(settlement.toUserId) ?? 0) +
+          settlement.amountMinor
+      );
+    }
   }
 
   const balances: MemberBalance[] = [];
@@ -529,10 +553,28 @@ export function calculateTripLedger(
 
   balances.sort((a, b) => b.netBalanceMinor - a.netBalanceMinor);
 
+  const poolHolders: PoolHolderSummary[] = Array.from(
+    advancesReceivedByUser.entries()
+  )
+    .map(([userId, advancesReceivedMinor]) => {
+      const entry = map.get(userId)!;
+      return {
+        userId,
+        name: entry.name,
+        avatarUrl: entry.avatarUrl,
+        advancesReceivedMinor,
+        totalPaidMinor: entry.totalPaidMinor,
+        remainingPoolMinor: advancesReceivedMinor - entry.totalPaidMinor,
+      };
+    })
+    .sort((a, b) => b.advancesReceivedMinor - a.advancesReceivedMinor);
+
   const suggestedTransfers = simplifyDebts(balances);
 
   return {
     totalExpenditureMinor,
+    totalAdvancesMinor,
+    poolHolders,
     balances,
     suggestedTransfers,
   };
@@ -624,6 +666,29 @@ export function validateSettlementAgainstLedger(
     throw new Error(
       `Settlement amount (${amountMinor}) exceeds ${toBal.name}'s receivable balance (${toBal.netBalanceMinor})`
     );
+  }
+}
+
+/**
+ * Validates a pre-trip advance or shared kitty deposit between two trip members.
+ * Unlike settlements, advances are allowed even before any expenses are logged.
+ */
+export function validateAdvanceTransfer(
+  ledger: TripLedgerResult,
+  fromUserId: string,
+  toUserId: string,
+  amountMinor: number
+): void {
+  assertSafePositiveInt(amountMinor, "Advance amount");
+  if (fromUserId === toUserId) {
+    throw new Error("Sender and holder cannot be the same person");
+  }
+
+  const fromBal = ledger.balances.find((b) => b.userId === fromUserId);
+  const toBal = ledger.balances.find((b) => b.userId === toUserId);
+
+  if (!fromBal || !toBal) {
+    throw new Error("Both users must belong to the trip");
   }
 }
 

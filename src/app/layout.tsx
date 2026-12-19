@@ -29,6 +29,11 @@ export const metadata: Metadata = {
   title: "Put Hisab: split trip expenses with friends",
   description:
     "Add what everyone spent on a trip and see exactly who should pay whom.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Put Hisab",
+  },
 };
 
 export const viewport: Viewport = {

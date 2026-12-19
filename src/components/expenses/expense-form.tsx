@@ -24,6 +24,14 @@ import { CategoryIcon } from "@/components/ui/category-icon";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EXPENSE_CATEGORIES } from "@/lib/categories";
+import {
+  computeFxRateMicros,
+  convertMinorWithFxRate,
+  formatFxRate,
+  FX_SCALE,
+  SUPPORTED_CURRENCIES,
+} from "@/lib/fx";
+import { enqueueOfflineExpense } from "@/lib/offline-queue";
 import { cn, formatMinorCurrency, majorToMinor } from "@/lib/utils";
 import {
   calculateItemizedSplits,
@@ -63,6 +71,9 @@ export interface InitialExpenseData {
   splitMethod: SplitMethodType;
   expenseDate: string;
   receiptUrl: string | null;
+  originalAmountMinor?: number | null;
+  originalCurrency?: string | null;
+  fxRateMicros?: number | null;
   taxMinor?: number;
   discountMinor?: number;
   isFlagged?: boolean;
@@ -201,12 +212,33 @@ function ExpenseFormFields({
   const tripPresets = presetsByTrip[tripId] ?? [];
 
   const [title, setTitle] = React.useState(initialExpense?.title ?? "");
-  const [amountStr, setAmountStr] = React.useState(
-    initialExpense ? (initialExpense.amountMinor / 100).toString() : "",
-  );
   const [currency, setCurrency] = React.useState(
     initialExpense?.currency ?? selectedTrip?.currency ?? "INR",
   );
+  const [expenseCurrency, setExpenseCurrency] = React.useState(
+    initialExpense?.originalCurrency ??
+      initialExpense?.currency ??
+      selectedTrip?.currency ??
+      "INR",
+  );
+  const [amountStr, setAmountStr] = React.useState(() => {
+    if (!initialExpense) return "";
+    const minor =
+      initialExpense.originalCurrency && initialExpense.originalAmountMinor
+        ? initialExpense.originalAmountMinor
+        : initialExpense.amountMinor;
+    return (minor / 100).toString();
+  });
+  const [fxRateStr, setFxRateStr] = React.useState(() => {
+    if (initialExpense?.fxRateMicros) {
+      return formatFxRate(initialExpense.fxRateMicros);
+    }
+    return "1";
+  });
+  const [convertedAmountStr, setConvertedAmountStr] = React.useState(() =>
+    initialExpense ? (initialExpense.amountMinor / 100).toString() : "",
+  );
+  const [fxMode, setFxMode] = React.useState<"rate" | "total">("rate");
   const [category, setCategory] = React.useState(
     initialExpense?.category ?? "FOOD",
   );
@@ -221,6 +253,10 @@ function ExpenseFormFields({
   const [receiptUrl, setReceiptUrl] = React.useState(
     initialExpense?.receiptUrl ?? "",
   );
+  const [pendingReceiptBlob, setPendingReceiptBlob] =
+    React.useState<Blob | null>(null);
+  const [pendingReceiptPreviewUrl, setPendingReceiptPreviewUrl] =
+    React.useState<string | null>(null);
   const [uploadingReceipt, setUploadingReceipt] = React.useState(false);
   const [showReceiptLinkInput, setShowReceiptLinkInput] = React.useState(
     Boolean(
@@ -342,6 +378,9 @@ function ExpenseFormFields({
     const nextTrip = trips.find((t) => t.id === nextTripId);
     if (!nextTrip || isEditing) return;
     setCurrency(nextTrip.currency);
+    setExpenseCurrency(nextTrip.currency);
+    setFxRateStr("1");
+    setConvertedAmountStr("");
     const nextIds = nextTrip.members.map((m) => m.userId);
     setSelectedParticipants(new Set(nextIds));
     const nextShares: Record<string, string> = {};
@@ -367,7 +406,9 @@ function ExpenseFormFields({
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const manualTotalMinor = React.useMemo(() => {
+  const isForeignCurrency = expenseCurrency !== currency;
+
+  const manualInputMinor = React.useMemo(() => {
     try {
       const n = Number(amountStr);
       if (!amountStr || !Number.isFinite(n) || n <= 0) return 0;
@@ -377,7 +418,7 @@ function ExpenseFormFields({
     }
   }, [amountStr]);
 
-  // Itemized bill live math
+  // Itemized bill live math (entered in expenseCurrency)
   const itemizedPreview = React.useMemo(() => {
     let subtotalMinor = 0;
     const validItems: Array<{
@@ -454,10 +495,108 @@ function ExpenseFormFields({
     };
   }, [billItems, taxStr, discountStr]);
 
-  const totalMinor =
+  const enteredMinor =
     splitMethod === "ITEMIZED"
       ? itemizedPreview.totalMinor
-      : manualTotalMinor;
+      : manualInputMinor;
+
+  const fxRateMicros = React.useMemo(() => {
+    const rate = Number(fxRateStr);
+    if (!Number.isFinite(rate) || rate <= 0) return 0;
+    return Math.round(rate * FX_SCALE);
+  }, [fxRateStr]);
+
+  const totalMinor = React.useMemo(() => {
+    if (!isForeignCurrency) return enteredMinor;
+    if (fxMode === "rate" && enteredMinor > 0 && fxRateMicros > 0) {
+      try {
+        return convertMinorWithFxRate(enteredMinor, fxRateMicros);
+      } catch {
+        return 0;
+      }
+    }
+    try {
+      const n = Number(convertedAmountStr);
+      if (convertedAmountStr.trim() && Number.isFinite(n) && n > 0) {
+        return majorToMinor(convertedAmountStr);
+      }
+    } catch {
+      // fall through
+    }
+    if (enteredMinor > 0 && fxRateMicros > 0) {
+      try {
+        return convertMinorWithFxRate(enteredMinor, fxRateMicros);
+      } catch {
+        return 0;
+      }
+    }
+    return 0;
+  }, [isForeignCurrency, fxMode, enteredMinor, convertedAmountStr, fxRateMicros]);
+
+  function handleForeignAmountChange(nextAmountStr: string) {
+    setAmountStr(nextAmountStr);
+    if (!isForeignCurrency) return;
+    if (fxMode === "rate") {
+      try {
+        const n = Number(nextAmountStr);
+        if (nextAmountStr && Number.isFinite(n) && n > 0 && fxRateMicros > 0) {
+          const converted = convertMinorWithFxRate(
+            majorToMinor(nextAmountStr),
+            fxRateMicros,
+          );
+          setConvertedAmountStr((converted / 100).toFixed(2));
+        } else {
+          setConvertedAmountStr("");
+        }
+      } catch {
+        setConvertedAmountStr("");
+      }
+    }
+  }
+
+  function handleFxRateChange(nextRateStr: string) {
+    setFxMode("rate");
+    setFxRateStr(nextRateStr);
+    const rate = Number(nextRateStr);
+    if (enteredMinor > 0 && Number.isFinite(rate) && rate > 0) {
+      try {
+        const converted = convertMinorWithFxRate(
+          enteredMinor,
+          Math.round(rate * FX_SCALE),
+        );
+        setConvertedAmountStr((converted / 100).toFixed(2));
+      } catch {
+        // ignore intermediate invalid typing
+      }
+    }
+  }
+
+  function handleConvertedAmountChange(nextConvertedStr: string) {
+    setFxMode("total");
+    setConvertedAmountStr(nextConvertedStr);
+    try {
+      const n = Number(nextConvertedStr);
+      if (
+        enteredMinor > 0 &&
+        nextConvertedStr.trim() &&
+        Number.isFinite(n) &&
+        n > 0
+      ) {
+        const convertedMinor = majorToMinor(nextConvertedStr);
+        const derivedMicros = computeFxRateMicros(enteredMinor, convertedMinor);
+        setFxRateStr(formatFxRate(derivedMicros));
+      }
+    } catch {
+      // ignore intermediate invalid typing
+    }
+  }
+
+  const displayedConvertedAmountStr =
+    isForeignCurrency && fxMode === "rate"
+      ? totalMinor > 0
+        ? (totalMinor / 100).toFixed(2)
+        : ""
+      : convertedAmountStr;
 
   const participantList = members.filter((m) =>
     selectedParticipants.has(m.userId),
@@ -613,6 +752,14 @@ function ExpenseFormFields({
     );
   }
 
+  React.useEffect(() => {
+    return () => {
+      if (pendingReceiptPreviewUrl) {
+        URL.revokeObjectURL(pendingReceiptPreviewUrl);
+      }
+    };
+  }, [pendingReceiptPreviewUrl]);
+
   async function handleReceiptFileChange(
     e: React.ChangeEvent<HTMLInputElement>,
   ) {
@@ -623,6 +770,16 @@ function ExpenseFormFields({
     setUploadingReceipt(true);
     try {
       const prepared = await compressReceiptImage(file);
+
+      if (!isEditing && typeof navigator !== "undefined" && !navigator.onLine) {
+        const preview = URL.createObjectURL(prepared);
+        setPendingReceiptBlob(prepared);
+        setPendingReceiptPreviewUrl(preview);
+        setReceiptUrl("");
+        toast.info("Receipt saved locally — will upload when online");
+        return;
+      }
+
       const body = new FormData();
       body.append("file", prepared);
       const res = await fetch(`/api/trips/${tripId}/receipts`, {
@@ -634,11 +791,21 @@ function ExpenseFormFields({
         toast.error(json.error || "Could not upload receipt photo");
         return;
       }
+      setPendingReceiptBlob(null);
+      setPendingReceiptPreviewUrl(null);
       setReceiptUrl(json.url);
       setShowReceiptLinkInput(false);
       toast.success("Receipt photo attached");
     } catch {
-      toast.error("Network error while uploading receipt");
+      if (!isEditing) {
+        const preview = URL.createObjectURL(file);
+        setPendingReceiptBlob(file);
+        setPendingReceiptPreviewUrl(preview);
+        setReceiptUrl("");
+        toast.info("Offline — receipt saved locally for auto-sync");
+      } else {
+        toast.error("Network error while uploading receipt");
+      }
     } finally {
       setUploadingReceipt(false);
     }
@@ -725,9 +892,18 @@ function ExpenseFormFields({
         return;
       }
 
-      submitTotalMinor = subtotalMinor + taxMinor - discountMinor;
-      if (submitTotalMinor <= 0) {
+      const foreignCalculatedTotal = subtotalMinor + taxMinor - discountMinor;
+      if (foreignCalculatedTotal <= 0) {
         setError("Discount cannot exceed items subtotal plus tax");
+        return;
+      }
+
+      if (!isForeignCurrency) {
+        submitTotalMinor = foreignCalculatedTotal;
+      } else if (submitTotalMinor <= 0) {
+        setError(
+          `Enter the exchange rate or converted ${currency} total for this bill`,
+        );
         return;
       }
 
@@ -737,14 +913,46 @@ function ExpenseFormFields({
         discountMinor,
       };
     } else {
+      if (isForeignCurrency && manualInputMinor <= 0) {
+        setError(`Enter a valid positive amount in ${expenseCurrency}`);
+        return;
+      }
       if (submitTotalMinor <= 0) {
-        setError("Enter a valid positive amount");
+        setError(
+          isForeignCurrency
+            ? `Enter the exchange rate or converted ${currency} total`
+            : "Enter a valid positive amount",
+        );
         return;
       }
       if (participantList.length === 0) {
         setError("Select at least one participant");
         return;
       }
+    }
+
+    let fxPayload:
+      | {
+          originalAmountMinor: number;
+          originalCurrency: string;
+          fxRateMicros: number;
+        }
+      | undefined;
+
+    if (isForeignCurrency) {
+      const foreignTotal =
+        splitMethod === "ITEMIZED"
+          ? itemizedPreview.totalMinor
+          : manualInputMinor;
+      const derivedRate =
+        fxRateMicros > 0
+          ? fxRateMicros
+          : computeFxRateMicros(foreignTotal, submitTotalMinor);
+      fxPayload = {
+        originalAmountMinor: foreignTotal,
+        originalCurrency: expenseCurrency,
+        fxRateMicros: derivedRate,
+      };
     }
 
     // Build payers
@@ -853,7 +1061,57 @@ function ExpenseFormFields({
     }
 
     setSubmitting(true);
+    const requestPayload: Record<string, unknown> = {
+      title,
+      description: description || null,
+      amountMinor: submitTotalMinor,
+      currency,
+      category,
+      splitMethod,
+      expenseDate,
+      receiptUrl: receiptUrl || null,
+      ...(isEditing ? {} : { idempotencyKey }),
+      payers: payersPayload,
+      participants: participantsPayload,
+      ...(itemizedPayload ? itemizedPayload : {}),
+      ...(fxPayload
+        ? fxPayload
+        : {
+            originalAmountMinor: null,
+            originalCurrency: null,
+            fxRateMicros: null,
+          }),
+    };
+
+    const queueOfflineAndFinish = async () => {
+      await enqueueOfflineExpense({
+        id: idempotencyKey,
+        tripId,
+        tripName: selectedTrip?.name ?? "Trip",
+        title,
+        amountMinor: submitTotalMinor,
+        currency,
+        payload: requestPayload,
+        receiptBlob: pendingReceiptBlob,
+        createdAt: Date.now(),
+      });
+      toast.success("Saved offline — will sync automatically when online");
+      onSaved();
+      if (onSuccess) {
+        onSuccess(tripId);
+      } else {
+        React.startTransition(() => {
+          router.push(`/trips/${tripId}`);
+        });
+      }
+    };
+
     try {
+      if (!isEditing && typeof navigator !== "undefined" && !navigator.onLine) {
+        await queueOfflineAndFinish();
+        return;
+      }
+
       const endpoint = isEditing
         ? `/api/trips/${tripId}/expenses/${initialExpense!.id}`
         : `/api/trips/${tripId}/expenses`;
@@ -862,20 +1120,7 @@ function ExpenseFormFields({
       const res = await fetch(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description: description || null,
-          amountMinor: submitTotalMinor,
-          currency,
-          category,
-          splitMethod,
-          expenseDate,
-          receiptUrl: receiptUrl || null,
-          ...(isEditing ? {} : { idempotencyKey }),
-          payers: payersPayload,
-          participants: participantsPayload,
-          ...(itemizedPayload ? itemizedPayload : {}),
-        }),
+        body: JSON.stringify(requestPayload),
       });
 
       const data = await res.json();
@@ -906,6 +1151,14 @@ function ExpenseFormFields({
         });
       }
     } catch {
+      if (!isEditing) {
+        try {
+          await queueOfflineAndFinish();
+          return;
+        } catch {
+          // IndexedDB unavailable
+        }
+      }
       setError("Network error while saving expense");
     } finally {
       setSubmitting(false);
@@ -958,8 +1211,36 @@ function ExpenseFormFields({
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor={`${formId}-amount`}>Amount in {currency}</Label>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={`${formId}-amount`}>
+                Amount in {expenseCurrency}
+              </Label>
+              <Select
+                id={`${formId}-currency`}
+                aria-label="Expense currency"
+                value={expenseCurrency}
+                onChange={(e) => {
+                  const nextCur = e.target.value;
+                  setExpenseCurrency(nextCur);
+                  if (nextCur === currency) {
+                    setFxRateStr("1");
+                    setConvertedAmountStr("");
+                  } else if (fxRateStr === "1") {
+                    setFxRateStr("");
+                    setConvertedAmountStr("");
+                  }
+                }}
+                className="h-8 w-28 text-xs font-bold"
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                    {c === currency ? " (trip)" : ""}
+                  </option>
+                ))}
+              </Select>
+            </div>
             <Input
               id={`${formId}-amount`}
               name="amount"
@@ -983,14 +1264,54 @@ function ExpenseFormFields({
               }
               onChange={(e) => {
                 if (splitMethod !== "ITEMIZED") {
-                  setAmountStr(e.target.value);
+                  handleForeignAmountChange(e.target.value);
                 }
               }}
             />
             {splitMethod === "ITEMIZED" && (
               <p className="text-xs text-muted-foreground">
-                Calculated automatically from bill items + tax/tip − discount.
+                Calculated automatically from bill items + tax/tip − discount in{" "}
+                {expenseCurrency}.
               </p>
+            )}
+
+            {isForeignCurrency && (
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-muted/40 p-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor={`${formId}-fx-rate`} className="text-xs">
+                    Exchange rate (1 {expenseCurrency} = ? {currency})
+                  </Label>
+                  <Input
+                    id={`${formId}-fx-rate`}
+                    type="number"
+                    inputMode="decimal"
+                    step="0.0001"
+                    min="0.0001"
+                    placeholder="e.g. 85.50"
+                    className="h-10 font-semibold tabular-nums"
+                    value={fxRateStr}
+                    onChange={(e) => handleFxRateChange(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`${formId}-fx-total`} className="text-xs">
+                    Converted trip total ({currency})
+                  </Label>
+                  <Input
+                    id={`${formId}-fx-total`}
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="0.00"
+                    className="h-10 font-semibold tabular-nums"
+                    value={displayedConvertedAmountStr}
+                    onChange={(e) =>
+                      handleConvertedAmountChange(e.target.value)
+                    }
+                  />
+                </div>
+              </div>
             )}
           </div>
 
@@ -1080,12 +1401,13 @@ function ExpenseFormFields({
                 aria-label="Upload receipt photo"
               />
 
-              {receiptUrl ? (
+              {receiptUrl || pendingReceiptPreviewUrl ? (
                 <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-2.5">
-                  {receiptUrl.startsWith("/api/trips/") ? (
+                  {receiptUrl.startsWith("/api/trips/") ||
+                  pendingReceiptPreviewUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={receiptUrl}
+                      src={pendingReceiptPreviewUrl || receiptUrl}
                       alt="Uploaded receipt preview"
                       className="h-14 w-14 shrink-0 rounded-lg border border-border object-cover bg-background"
                     />
@@ -1096,9 +1418,11 @@ function ExpenseFormFields({
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">
-                      {receiptUrl.startsWith("/api/trips/")
-                        ? "Receipt photo attached"
-                        : receiptUrl}
+                      {pendingReceiptPreviewUrl
+                        ? "Receipt saved offline (uploads on sync)"
+                        : receiptUrl.startsWith("/api/trips/")
+                          ? "Receipt photo attached"
+                          : receiptUrl}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-2">
                       <button
@@ -1111,7 +1435,11 @@ function ExpenseFormFields({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setReceiptUrl("")}
+                        onClick={() => {
+                          setReceiptUrl("");
+                          setPendingReceiptBlob(null);
+                          setPendingReceiptPreviewUrl(null);
+                        }}
                         className="cursor-pointer text-xs font-bold text-negative hover:underline"
                       >
                         Remove

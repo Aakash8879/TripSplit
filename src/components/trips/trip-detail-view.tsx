@@ -15,8 +15,10 @@ import {
   Plus,
   QrCode,
   Search,
+  Settings,
   Share2,
   UserPlus,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,12 +30,14 @@ import {
   SettleDialog,
   type SettleDialogTarget,
 } from "@/components/settlements/settle-dialog";
+import { AdvanceDialog } from "@/components/settlements/advance-dialog";
 import { SettlementHistory } from "@/components/settlements/settlement-history";
 import { TransferRow } from "@/components/settlements/transfer-row";
 import { TripFilmDialog } from "@/components/trip-film/trip-film-dialog";
 import { BalanceChart } from "@/components/trips/balance-chart";
 import { ExpenseRoad } from "@/components/trips/expense-road";
 import { ExportDialog } from "@/components/trips/export-dialog";
+import { TripSettingsDialog } from "@/components/trips/trip-settings-dialog";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -81,6 +85,8 @@ export function TripDetailView({
 
   const [filmOpen, setFilmOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [advanceOpen, setAdvanceOpen] = React.useState(false);
 
   // Edit expense modal
   const [editingExpense, setEditingExpense] =
@@ -499,6 +505,9 @@ export function TripDetailView({
       splitMethod: exp.splitMethod as SplitMethodType,
       expenseDate: new Date(exp.expenseDate).toISOString().slice(0, 10),
       receiptUrl: exp.receiptUrl,
+      originalAmountMinor: exp.originalAmountMinor,
+      originalCurrency: exp.originalCurrency,
+      fxRateMicros: exp.fxRateMicros,
       taxMinor: exp.taxMinor,
       discountMinor: exp.discountMinor,
       isFlagged: exp.isFlagged,
@@ -608,6 +617,16 @@ export function TripDetailView({
               <FileDown className="h-5 w-5" aria-hidden="true" />
               Export PDF
             </Button>
+            {isOwner && (
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Settings className="h-5 w-5" aria-hidden="true" />
+                Trip settings
+              </Button>
+            )}
             {!trip.isArchived && (
               <Button
                 asChild
@@ -933,12 +952,23 @@ export function TripDetailView({
                   </p>
                 )}
               </div>
-              {expenses.length > 0 && (
-                <Button variant="outline" onClick={handleShare}>
-                  <Share2 className="h-4 w-4" aria-hidden="true" />
-                  Share hisab
-                </Button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {activeMembers.length >= 2 && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setAdvanceOpen(true)}
+                  >
+                    <Wallet className="h-4 w-4" aria-hidden="true" />
+                    Add advance / kitty
+                  </Button>
+                )}
+                {expenses.length > 0 && (
+                  <Button variant="outline" onClick={handleShare}>
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
+                    Share hisab
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             {ledger.suggestedTransfers.length > 0 && (
               <CardContent className="divide-y divide-border">
@@ -984,6 +1014,67 @@ export function TripDetailView({
               </CardContent>
             )}
           </Card>
+
+          {ledger.totalAdvancesMinor > 0 && (
+            <Card>
+              <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+                <div>
+                  <CardTitle>Trip pool &amp; advances</CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Total collected:{" "}
+                    <span className="font-bold tabular-nums text-foreground">
+                      {formatMinorCurrency(
+                        ledger.totalAdvancesMinor,
+                        trip.currency,
+                      )}
+                    </span>
+                  </p>
+                </div>
+              </CardHeader>
+              <CardContent className="divide-y divide-border">
+                {ledger.poolHolders.map((h) => (
+                  <div
+                    key={h.userId}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar
+                        name={h.name}
+                        avatarUrl={h.avatarUrl}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">
+                          {h.userId === currentUserId ? "You" : h.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          Received{" "}
+                          {formatMinorCurrency(
+                            h.advancesReceivedMinor,
+                            trip.currency,
+                          )}{" "}
+                          · Paid bills{" "}
+                          {formatMinorCurrency(h.totalPaidMinor, trip.currency)}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge
+                      variant={
+                        h.remainingPoolMinor > 0 ? "positive" : "outline"
+                      }
+                      className="tabular-nums"
+                    >
+                      {h.remainingPoolMinor > 0
+                        ? `${formatMinorCurrency(h.remainingPoolMinor, trip.currency)} left in pool`
+                        : h.remainingPoolMinor === 0
+                          ? "Pool fully spent"
+                          : `${formatMinorCurrency(Math.abs(h.remainingPoolMinor), trip.currency)} spent past pool`}
+                    </Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {settlements.length > 0 && (
             <Card>
@@ -1348,6 +1439,23 @@ export function TripDetailView({
       <SettleDialog
         target={settleTarget}
         onClose={() => setSettleTarget(null)}
+      />
+
+      <AdvanceDialog
+        open={advanceOpen}
+        tripId={trip.id}
+        tripName={trip.name}
+        currency={trip.currency}
+        members={activeMembers}
+        currentUserId={currentUserId}
+        defaultHolderId={trip.createdById}
+        onClose={() => setAdvanceOpen(false)}
+      />
+
+      <TripSettingsDialog
+        open={settingsOpen}
+        trip={trip}
+        onClose={() => setSettingsOpen(false)}
       />
 
       {/* Edit Guest Dialog */}

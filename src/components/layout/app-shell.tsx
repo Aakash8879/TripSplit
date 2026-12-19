@@ -19,6 +19,7 @@ import { BrandMark, MilestoneIcon } from "@/components/brand/brand-mark";
 import { Avatar } from "@/components/ui/avatar";
 import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
 import { UpiDialog } from "@/components/auth/upi-dialog";
+import { OfflineSyncBanner } from "@/components/layout/offline-sync-banner";
 import { Button } from "@/components/ui/button";
 import { loadPage } from "@/lib/load-page";
 import { toast } from "sonner";
@@ -161,6 +162,7 @@ export function AppShell({
 
       <main id="content" className="min-w-0 flex-1 pb-28 short:pb-20 lg:pb-12 lg:pl-60">
         <div className="mx-auto max-w-6xl 2xl:max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+          <OfflineSyncBanner />
           {!user.hasRecoveryCode && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-primary/15 px-4 py-3">
               <p className="text-sm font-medium">

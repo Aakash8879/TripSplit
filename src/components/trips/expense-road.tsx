@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryMeta } from "@/lib/categories";
+import { formatFxRate } from "@/lib/fx";
 import { groupByTripDay } from "@/lib/trip-days";
 import { cn, formatMinorCurrency } from "@/lib/utils";
 import type { TripWithLedger } from "@/lib/services/trip-ledger";
@@ -116,9 +117,22 @@ export function ExpenseRoad({
                       )}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-x-1 sm:flex-row sm:items-center">
-                      <span className="text-lg font-extrabold tabular-nums">
-                        {formatMinorCurrency(exp.amountMinor, exp.currency)}
-                      </span>
+                      <div className="text-right">
+                        <span className="block text-lg font-extrabold tabular-nums">
+                          {formatMinorCurrency(exp.amountMinor, exp.currency)}
+                        </span>
+                        {exp.originalCurrency && exp.originalAmountMinor ? (
+                          <span className="block text-xs font-medium tabular-nums text-muted-foreground">
+                            {formatMinorCurrency(
+                              exp.originalAmountMinor,
+                              exp.originalCurrency,
+                            )}
+                            {exp.fxRateMicros
+                              ? ` @ ${formatFxRate(exp.fxRateMicros)}`
+                              : ""}
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="-mr-2 flex items-center">
                         {exp.receiptUrl && onViewReceipt && (
                           <Button

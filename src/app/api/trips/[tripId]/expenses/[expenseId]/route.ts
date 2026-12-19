@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
-import { calculateSplits, validatePayers } from "@/lib/finance/engine";
 import { safeReceiptUrlSchema } from "@/lib/validation";
+import { resolveExpenseMoneyAndSplits } from "@/lib/services/expense-payload";
 
 const expenseItemSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -16,6 +16,9 @@ const updateExpenseSchema = z.object({
   description: z.string().trim().max(500).nullable().optional(),
   amountMinor: z.number().int().positive(),
   currency: z.string().trim().length(3).optional(),
+  originalAmountMinor: z.number().int().positive().nullable().optional(),
+  originalCurrency: z.string().trim().length(3).nullable().optional(),
+  fxRateMicros: z.number().int().positive().nullable().optional(),
   category: z.enum([
     "HOTEL",
     "FOOD",
@@ -87,12 +90,6 @@ export async function PATCH(
 
     const d = parsed.data;
     const tripCurrency = membership.trip.currency;
-    if (d.currency && d.currency.toUpperCase() !== tripCurrency) {
-      return NextResponse.json(
-        { error: `This trip uses ${tripCurrency}. Amounts must be entered in ${tripCurrency}.` },
-        { status: 400 }
-      );
-    }
 
     const expenseDate = new Date(d.expenseDate);
     if (Number.isNaN(expenseDate.getTime())) {
@@ -136,13 +133,17 @@ export async function PATCH(
       }
     }
 
-    let validatedPayers;
-    let calculatedSplits;
+    let normalized;
     try {
-      validatedPayers = validatePayers(d.amountMinor, d.payers);
-      calculatedSplits = calculateSplits({
-        totalAmountMinor: d.amountMinor,
+      normalized = resolveExpenseMoneyAndSplits({
+        tripCurrency,
+        amountMinor: d.amountMinor,
+        currency: d.currency,
+        originalAmountMinor: d.originalAmountMinor,
+        originalCurrency: d.originalCurrency,
+        fxRateMicros: d.fxRateMicros,
         splitMethod: d.splitMethod,
+        payers: d.payers,
         participants: d.participants,
         items: d.items,
         taxMinor: d.taxMinor ?? 0,
@@ -160,6 +161,15 @@ export async function PATCH(
       );
     }
 
+    const {
+      amountMinor: resolvedAmountMinor,
+      originalAmountMinor,
+      originalCurrency,
+      fxRateMicros,
+      validatedPayers,
+      calculatedSplits,
+    } = normalized;
+
     const isItemized = d.splitMethod === "ITEMIZED";
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -173,8 +183,11 @@ export async function PATCH(
         data: {
           title: d.title,
           description: d.description || null,
-          amountMinor: d.amountMinor,
+          amountMinor: resolvedAmountMinor,
           currency: tripCurrency,
+          originalAmountMinor,
+          originalCurrency,
+          fxRateMicros,
           category: d.category,
           splitMethod: d.splitMethod,
           expenseDate: new Date(d.expenseDate),

@@ -27,6 +27,9 @@ export interface TripWithLedger {
     description: string | null;
     amountMinor: number;
     currency: string;
+    originalAmountMinor: number | null;
+    originalCurrency: string | null;
+    fxRateMicros: number | null;
     category: string;
     splitMethod: string;
     expenseDate: Date;
@@ -74,6 +77,7 @@ export interface TripWithLedger {
     toUserId: string;
     amountMinor: number;
     currency: string;
+    kind: string;
     status: string;
     note: string | null;
     settledAt: Date;
@@ -203,6 +207,7 @@ export async function getTripWithLedger(
       fromUserId: s.fromUserId,
       toUserId: s.toUserId,
       amountMinor: s.amountMinor,
+      kind: s.kind,
       status: s.status,
     })),
   );
@@ -266,6 +271,9 @@ export interface UserDashboardSummary {
     title: string;
     amountMinor: number;
     currency: string;
+    originalAmountMinor: number | null;
+    originalCurrency: string | null;
+    fxRateMicros: number | null;
     category: string;
     expenseDate: Date;
     paidByNames: string[];
@@ -314,6 +322,7 @@ export interface UserDashboardSummary {
     tripName: string;
     amountMinor: number;
     currency: string;
+    kind: string;
     status: string;
     note: string | null;
     settledAt: Date;
@@ -406,6 +415,7 @@ export async function getUserDashboardSummary(
         fromUserId: s.fromUserId,
         toUserId: s.toUserId,
         amountMinor: s.amountMinor,
+        kind: s.kind,
         status: s.status,
       })),
     );
@@ -507,6 +517,9 @@ export async function getUserDashboardSummary(
         title: exp.title,
         amountMinor: exp.amountMinor,
         currency: exp.currency,
+        originalAmountMinor: exp.originalAmountMinor,
+        originalCurrency: exp.originalCurrency,
+        fxRateMicros: exp.fxRateMicros,
         category: exp.category,
         expenseDate: exp.expenseDate,
         paidByNames: exp.payers.map(
@@ -523,6 +536,7 @@ export async function getUserDashboardSummary(
         tripName: trip.name,
         amountMinor: s.amountMinor,
         currency: s.currency,
+        kind: s.kind,
         status: s.status,
         note: s.note,
         settledAt: s.settledAt,

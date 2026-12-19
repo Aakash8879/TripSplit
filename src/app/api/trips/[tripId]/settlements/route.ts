@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
 import {
   calculateTripLedger,
+  validateAdvanceTransfer,
   validateSettlementAgainstLedger,
 } from "@/lib/finance/engine";
 
@@ -13,6 +14,7 @@ const settlementSchema = z.object({
   toUserId: z.string().min(1),
   amountMinor: z.number().int().positive("Amount must be greater than zero"),
   currency: z.string().trim().length(3).optional(),
+  kind: z.enum(["SETTLEMENT", "ADVANCE"]).default("SETTLEMENT"),
   note: z.string().trim().max(250).nullable().optional(),
   idempotencyKey: z.string().trim().min(1).max(120).optional(),
 });
@@ -116,16 +118,26 @@ export async function POST(
           fromUserId: s.fromUserId,
           toUserId: s.toUserId,
           amountMinor: s.amountMinor,
+          kind: s.kind,
           status: s.status,
         }))
       );
 
-      validateSettlementAgainstLedger(
-        ledger,
-        d.fromUserId,
-        d.toUserId,
-        d.amountMinor
-      );
+      if (d.kind === "ADVANCE") {
+        validateAdvanceTransfer(
+          ledger,
+          d.fromUserId,
+          d.toUserId,
+          d.amountMinor
+        );
+      } else {
+        validateSettlementAgainstLedger(
+          ledger,
+          d.fromUserId,
+          d.toUserId,
+          d.amountMinor
+        );
+      }
 
       const nameById = new Map(
         trip.members.map((m) => [m.userId, m.user.name])
@@ -138,6 +150,7 @@ export async function POST(
           toUserId: d.toUserId,
           amountMinor: d.amountMinor,
           currency: tripCurrency,
+          kind: d.kind,
           status: "COMPLETED",
           note: d.note || null,
           idempotencyKey: d.idempotencyKey ?? null,
@@ -149,10 +162,13 @@ export async function POST(
         data: {
           tripId,
           actorId: user.id,
-          action: "SETTLEMENT_RECORDED",
+          action: d.kind === "ADVANCE" ? "ADVANCE_RECORDED" : "SETTLEMENT_RECORDED",
           entityType: "Settlement",
           entityId: created.id,
-          summary: `${nameById.get(d.fromUserId)} paid ${nameById.get(d.toUserId)} ${created.currency} ${(created.amountMinor / 100).toFixed(2)}`,
+          summary:
+            d.kind === "ADVANCE"
+              ? `${nameById.get(d.fromUserId)} added ${created.currency} ${(created.amountMinor / 100).toFixed(2)} advance/pool to ${nameById.get(d.toUserId)}`
+              : `${nameById.get(d.fromUserId)} paid ${nameById.get(d.toUserId)} ${created.currency} ${(created.amountMinor / 100).toFixed(2)}`,
         },
       });
 
@@ -190,7 +206,8 @@ export async function POST(
       (error.message.includes("exceeds") ||
         error.message.includes("does not owe") ||
         error.message.includes("is not owed") ||
-        error.message.includes("must belong to the trip"))
+        error.message.includes("must belong to the trip") ||
+        error.message.includes("cannot be the same"))
     ) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
