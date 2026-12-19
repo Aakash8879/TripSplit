@@ -28,7 +28,7 @@ export function BalanceSign({
   if (!hasTrips) {
     return (
       <Signboard>
-        <h2 className="text-4xl font-black tracking-tight sm:text-5xl">
+        <h2 className="text-3xl font-black tracking-tight min-[400px]:text-4xl sm:text-5xl">
           Where to first?
         </h2>
         <p className="mt-2 max-w-md text-lg text-white/90">
@@ -44,7 +44,7 @@ export function BalanceSign({
   if (open.length === 0) {
     return (
       <Signboard className="animate-sign-in">
-        <h2 className="text-4xl font-black tracking-tight sm:text-5xl">
+        <h2 className="text-3xl font-black tracking-tight min-[400px]:text-4xl sm:text-5xl">
           Road clear. All settled.
         </h2>
         <p className="mt-2 text-lg text-white/90">
@@ -59,7 +59,7 @@ export function BalanceSign({
 
   return (
     <Signboard>
-      <div className="grid grid-cols-1 gap-x-12 gap-y-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:gap-x-12 md:gap-y-6">
         <div className="space-y-5">
           {open.map((t, i) => (
             <div key={t.currency}>

@@ -72,10 +72,10 @@ export function ExpenseRoad({
   }
 
   return (
-    <div className="relative pl-11 sm:pl-16">
+    <div className="relative pl-9 sm:pl-16">
       <div
         aria-hidden="true"
-        className="absolute inset-y-0 left-0 flex w-7 justify-center rounded-full bg-road sm:w-9"
+        className="absolute inset-y-0 left-0 flex w-6 justify-center rounded-full bg-road sm:w-9"
       >
         <span className="lane-y my-4 w-[3px] text-white/80" />
       </div>
@@ -84,7 +84,7 @@ export function ExpenseRoad({
         {days.map((day) => (
           <li key={day.key}>
             <div className="relative mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
-              <MilestoneIcon className="absolute -left-[2.7rem] -top-1 h-8 sm:-left-[3.8rem] sm:h-9" />
+              <MilestoneIcon className="absolute -left-[2.2rem] -top-0.5 h-7 sm:-left-[3.8rem] sm:-top-1 sm:h-9" />
               <h3 className="text-xl font-extrabold tracking-tight">
                 {day.label}{" "}
                 <span className="text-base font-medium tracking-normal text-muted-foreground">
@@ -119,8 +119,11 @@ export function ExpenseRoad({
                       !initialIds.has(exp.id) && "animate-drive-in",
                     )}
                   >
-                    <div className="flex items-start gap-3 sm:items-center sm:gap-4">
-                      <CategoryIcon category={exp.category} />
+                    <div className="flex flex-wrap items-start gap-x-2.5 gap-y-2 sm:flex-nowrap sm:items-center sm:gap-x-4">
+                      <CategoryIcon
+                        category={exp.category}
+                        className="h-9 w-9 shrink-0 sm:h-10 sm:w-10"
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
@@ -156,24 +159,23 @@ export function ExpenseRoad({
                           </p>
                         )}
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-x-1 sm:flex-row sm:items-center">
-                        <div className="text-right">
-                          <span className="block text-lg font-extrabold tabular-nums">
-                            {formatMinorCurrency(exp.amountMinor, exp.currency)}
+                      <div className="shrink-0 text-right">
+                        <span className="block text-base font-extrabold tabular-nums sm:text-lg">
+                          {formatMinorCurrency(exp.amountMinor, exp.currency)}
+                        </span>
+                        {exp.originalCurrency && exp.originalAmountMinor ? (
+                          <span className="block text-xs font-medium tabular-nums text-muted-foreground">
+                            {formatMinorCurrency(
+                              exp.originalAmountMinor,
+                              exp.originalCurrency,
+                            )}
+                            {exp.fxRateMicros
+                              ? ` @ ${formatFxRate(exp.fxRateMicros)}`
+                              : ""}
                           </span>
-                          {exp.originalCurrency && exp.originalAmountMinor ? (
-                            <span className="block text-xs font-medium tabular-nums text-muted-foreground">
-                              {formatMinorCurrency(
-                                exp.originalAmountMinor,
-                                exp.originalCurrency,
-                              )}
-                              {exp.fxRateMicros
-                                ? ` @ ${formatFxRate(exp.fxRateMicros)}`
-                                : ""}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="-mr-2 flex items-center">
+                        ) : null}
+                      </div>
+                      <div className="-mr-2 flex items-center max-sm:w-full max-sm:justify-end max-sm:border-t max-sm:border-border/60 max-sm:pt-1.5">
                           <Button
                             variant="ghost"
                             size="icon"
@@ -230,7 +232,6 @@ export function ExpenseRoad({
                             </Button>
                           )}
                         </div>
-                      </div>
                     </div>
 
                     {expanded && (

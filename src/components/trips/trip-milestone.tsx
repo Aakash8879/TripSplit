@@ -22,7 +22,7 @@ export function TripMilestone({
       cap={formatDateRange(trip.startDate, trip.endDate)}
       className="h-full transition-shadow focus-within:ring-2 focus-within:ring-ring hover:shadow-lg"
     >
-      <div className="flex flex-1 flex-col px-5 pb-4 pt-5">
+      <div className="flex flex-1 flex-col px-4 pb-4 pt-5 sm:px-5">
         <h3 className="text-2xl font-extrabold leading-tight tracking-tight">
           <Link
             href={`/trips/${trip.id}`}
@@ -49,7 +49,7 @@ export function TripMilestone({
           />
         </div>
 
-        <div className="mt-4 flex min-h-9 items-center justify-between">
+        <div className="mt-4 flex min-h-9 flex-wrap items-center justify-between gap-2">
           <div className="flex items-center -space-x-1">
             {trip.members.slice(0, 4).map((m) => (
               <Avatar

@@ -55,7 +55,7 @@ export function NavigationProgress() {
   return (
     <div
       aria-hidden="true"
-      className="fixed top-0 inset-x-0 z-50 h-1 bg-road overflow-hidden pointer-events-none"
+      className="fixed inset-x-0 top-[env(safe-area-inset-top)] z-50 h-1 bg-road overflow-hidden pointer-events-none"
     >
       <div className="h-full w-1/2 bg-primary animate-nav-progress rounded-full" />
     </div>

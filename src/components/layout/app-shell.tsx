@@ -76,7 +76,7 @@ export function AppShell({
     pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
 
   return (
-    <div className="flex min-h-screen flex-col lg:flex-row">
+    <div className="flex min-h-dvh flex-col lg:flex-row">
       <NavigationProgress />
       <a
         href="#content"
@@ -144,11 +144,11 @@ export function AppShell({
       </aside>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex h-14 short:static short:h-11 items-center justify-between bg-road pl-4 pr-2 text-road-foreground lg:hidden">
-        <Link href="/dashboard">
+      <header className="sticky top-0 z-30 flex min-h-14 short:static short:min-h-11 items-center justify-between bg-road pl-4 pr-2 pt-[env(safe-area-inset-top)] text-road-foreground lg:hidden">
+        <Link href="/dashboard" className="min-w-0 shrink">
           <BrandMark />
         </Link>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <Avatar name={user.name} avatarUrl={user.avatarUrl} size="xs" />
           <AccountButtons
             onUpi={() => setUpiOpen(true)}
@@ -160,7 +160,10 @@ export function AppShell({
         </div>
       </header>
 
-      <main id="content" className="min-w-0 flex-1 pb-28 short:pb-20 lg:pb-12 lg:pl-60">
+      <main
+        id="content"
+        className="min-w-0 flex-1 pb-[calc(6.5rem+env(safe-area-inset-bottom))] short:pb-20 lg:pb-12 lg:pl-60"
+      >
         <div className="mx-auto max-w-6xl 2xl:max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
           <OfflineSyncBanner />
           {!user.hasRecoveryCode && (
@@ -198,7 +201,7 @@ export function AppShell({
       {/* Mobile bottom navigation */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 bg-road pb-[env(safe-area-inset-bottom)] text-road-foreground lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-road pb-[env(safe-area-inset-bottom)] text-road-foreground lg:hidden"
       >
         <ul className="grid h-16 grid-cols-5 short:h-12">
           {NAV_ITEMS.map((item) => {

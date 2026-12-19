@@ -6,8 +6,9 @@ export function Toaster({ ...props }: ToasterProps) {
   return (
     <Sonner
       theme="light"
-      // Keeps clear of the phone navigation and the save bar
+      // Keeps clear of the phone navigation, notch/status bar, and save bar
       position="top-center"
+      className="mt-[env(safe-area-inset-top)]"
       richColors
       toastOptions={{
         classNames: {

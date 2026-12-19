@@ -654,11 +654,12 @@ export function TripDetailView({
         }
         description={`${trip.destination}, ${formatDateRange(trip.startDate, trip.endDate)}`}
         action={
-          <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:flex-wrap">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             {film && (
               <Button
                 size="lg"
                 variant="outline"
+                className="min-w-[calc(50%-0.25rem)] flex-1 sm:flex-initial"
                 onClick={() => setFilmOpen(true)}
               >
                 <Clapperboard className="h-5 w-5" aria-hidden="true" />
@@ -668,6 +669,7 @@ export function TripDetailView({
             <Button
               size="lg"
               variant="outline"
+              className="min-w-[calc(50%-0.25rem)] flex-1 sm:flex-initial"
               onClick={() => setExportOpen(true)}
             >
               <FileDown className="h-5 w-5" aria-hidden="true" />
@@ -677,6 +679,7 @@ export function TripDetailView({
               <Button
                 size="lg"
                 variant="outline"
+                className="min-w-[calc(50%-0.25rem)] flex-1 sm:flex-initial"
                 onClick={() => setSettingsOpen(true)}
               >
                 <Settings className="h-5 w-5" aria-hidden="true" />
@@ -687,7 +690,7 @@ export function TripDetailView({
               <Button
                 asChild
                 size="lg"
-                className="order-first col-span-2 sm:order-none sm:col-span-1"
+                className="order-first w-full sm:order-none sm:w-auto"
               >
                 <Link href={`/expenses/new?tripId=${trip.id}`}>
                   <Plus className="h-5 w-5" aria-hidden="true" />
@@ -1204,9 +1207,9 @@ export function TripDetailView({
               {ledger.balances.map((m) => (
                 <div
                   key={m.userId}
-                  className="flex min-h-16 items-center justify-between gap-3 py-2.5"
+                  className="flex min-h-16 flex-wrap items-center justify-between gap-2.5 py-3 sm:gap-3"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-44 flex-1 items-center gap-3">
                     <Avatar name={m.name} avatarUrl={m.avatarUrl} size="sm" />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1397,7 +1400,12 @@ export function TripDetailView({
                     onChange={(e) => setFriendUsername(e.target.value)}
                     id="friend-username"
                   />
-                  <Button type="submit" variant="outline" loading={addingMember}>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    loading={addingMember}
+                    className="shrink-0"
+                  >
                     <UserPlus className="h-4 w-4" />
                     {addingMember ? "Adding…" : "Add"}
                   </Button>

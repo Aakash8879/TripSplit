@@ -59,7 +59,7 @@ export function TransferRow({
           <div className="truncate text-sm text-muted-foreground">{detail}</div>
         )}
       </div>
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2.5 sm:gap-3">
         <span className="text-lg font-extrabold tabular-nums">
           {formatMinorCurrency(amountMinor, currency)}
         </span>
