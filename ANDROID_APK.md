@@ -11,17 +11,24 @@ Because Put Hisab runs Next.js Server Components, `/api/*` routes, Prisma, and N
 
 ---
 
-## Option A: Build the `.apk` in the Cloud with GitHub Actions (No Local Android Studio Needed)
+## Option A: Build Signed Release `.apk` & `.aab` in GitHub Actions (Recommended)
 
-1. **Deploy the web app** to Vercel (or any HTTPS host) so you have a public URL like `https://put-hisab.vercel.app`.
-2. In your GitHub repo (`Aakash8879/TripSplit`):
-   - Go to **Settings → Secrets and variables → Actions → Variables** and create a variable named `CAPACITOR_SERVER_URL` set to your `https://...` URL.
-3. Go to **Actions → Build Android APK → Run workflow** (you can also pass `server_url` directly in the run dialog).
-4. Once finished, download **PutHisab-debug-apk** from the workflow run's **Artifacts** and install `app-debug.apk` on any Android phone.
+1. **Deploy the web app** to Vercel (or any HTTPS host) so you have a public URL like `https://hisab-two-olive.vercel.app`.
+2. In your GitHub repo (`Aakash8879/TripSplit`), go to **Settings → Secrets and variables → Actions**:
+   - Under **Variables**, ensure `CAPACITOR_SERVER_URL` is set to your `https://...` URL.
+   - Under **Secrets** (recommended so all future updates keep the same signature), add:
+     - `ANDROID_KEYSTORE_BASE64` — base64-encoded `.jks` / `.p12` keystore
+     - `ANDROID_KEYSTORE_PASSWORD`
+     - `ANDROID_KEY_ALIAS`
+     - `ANDROID_KEY_PASSWORD`
+3. Go to **Actions → Build Android APK → Run workflow** (or push to `android/**`).
+4. Download **PutHisab-release-apk** (`app-release.apk`, signed release build with `debuggable="false"`, R8 minification, and HTTPS-only network policy) or **PutHisab-release-aab** (`app-release.aab` for Google Play Console Internal Testing).
+
+> **Zero-Warning Alternative (PWA Install):** Opening your live HTTPS URL in **Chrome on Android → Menu → Add to Home screen → Install** installs Put Hisab as a Google-signed WebAPK with **no Play Protect / Unknown Apps warnings** and automatic updates.
 
 ---
 
-## Option B: Build the `.apk` Locally on Windows
+## Option B: Build Locally on Windows
 
 ### Prerequisites
 - **JDK 21** (e.g., Eclipse Temurin 21)
@@ -30,16 +37,16 @@ Because Put Hisab runs Next.js Server Components, `/api/*` routes, Prisma, and N
 ### Steps
 1. Point Capacitor at your deployed server (or `http://10.0.2.2:3000` for the Android Emulator while `npm run dev` runs on your PC):
    ```powershell
-   $env:CAPACITOR_SERVER_URL="https://your-deployed-app.vercel.app"
+   $env:CAPACITOR_SERVER_URL="https://hisab-two-olive.vercel.app"
    npm run cap:sync
    ```
-2. Build the debug APK:
+2. Build a signed release APK (set `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) or a local debug APK:
    ```powershell
    cd android
-   .\gradlew.bat assembleDebug
+   .\gradlew.bat assembleRelease
    ```
-   The output APK is written to:
-   `android/app/build/outputs/apk/debug/app-debug.apk`
+   The release APK is written to:
+   `android/app/build/outputs/apk/release/app-release.apk`
 3. Or open in Android Studio to test on an emulator / build a signed release `.aab` or `.apk` for the Play Store:
    ```powershell
    npm run cap:android

@@ -3,13 +3,12 @@ import type { CapacitorConfig } from "@capacitor/cli";
 const rawServerUrl =
   process.env.CAPACITOR_SERVER_URL?.trim() ||
   process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-  "";
+  "https://hisab-two-olive.vercel.app";
 
-// Avoid pointing a physical device build at localhost; fall back to Android emulator loopback.
-const serverUrl =
-  !rawServerUrl || rawServerUrl.includes("localhost")
-    ? "http://10.0.2.2:3000"
-    : rawServerUrl.replace(/\/$/, "");
+// Avoid pointing a physical device build at localhost; fall back to Android emulator loopback when requested.
+const serverUrl = rawServerUrl.includes("localhost")
+  ? "http://10.0.2.2:3000"
+  : rawServerUrl.replace(/\/$/, "");
 
 const config: CapacitorConfig = {
   appId: "com.puthisab.app",

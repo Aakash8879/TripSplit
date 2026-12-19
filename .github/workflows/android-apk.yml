@@ -50,13 +50,67 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
-      - name: Build Debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="$RUNNER_TEMP/puthisab-release.jks"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
+            FINAL_KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
+            echo "Using persistent release keystore from repository secrets."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set. Generating a one-time release keystore for this build; set ANDROID_KEYSTORE_* secrets for permanent app upgrades."
+            KEYSTORE_PASS="puthisab-ci-release-key"
+            FINAL_KEY_PASS="$KEYSTORE_PASS"
+            KEY_ALIAS="puthisab"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KEYSTORE_PASS" \
+              -keypass "$FINAL_KEY_PASS" \
+              -dname "CN=Put Hisab, OU=Mobile, O=Put Hisab, L=India, C=IN"
+          fi
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASS"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$FINAL_KEY_PASS"
+            echo "ANDROID_VERSION_CODE=${{ github.run_number }}"
+            echo "ANDROID_VERSION_NAME=1.0.${{ github.run_number }}"
+          } >> "$GITHUB_ENV"
 
-      - name: Upload APK artifact
+      - name: Build Signed Release APK & Play Bundle (AAB)
+        working-directory: android
+        run: ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Verify APK Signature & Print SHA-256 Fingerprint
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+          else
+            keytool -printcert -jarfile "$APK_PATH"
+          fi
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: PutHisab-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: PutHisab-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload Signed Release AAB (Play Console)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PutHisab-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
