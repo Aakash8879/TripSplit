@@ -12,6 +12,8 @@ const updateTripSchema = z.object({
   endDate: z.string().optional(),
   budgetMinor: z.number().int().positive().nullable().optional(),
   isArchived: z.boolean().optional(),
+  isLocked: z.boolean().optional(),
+  newOwnerId: z.string().min(1).optional(),
 });
 
 export async function GET(
@@ -91,7 +93,39 @@ export async function PATCH(
       );
     }
 
+    let nextOwnerName: string | null = null;
+    if (d.newOwnerId && d.newOwnerId !== user.id) {
+      const targetMember = await prisma.tripMember.findUnique({
+        where: { tripId_userId: { tripId, userId: d.newOwnerId } },
+        include: { user: { select: { name: true, isGuest: true } } },
+      });
+      if (!targetMember || targetMember.status !== "ACTIVE") {
+        return NextResponse.json(
+          { error: "New organiser must be an active trip member" },
+          { status: 400 }
+        );
+      }
+      if (targetMember.user.isGuest) {
+        return NextResponse.json(
+          { error: "Guest members without an account cannot be made organiser" },
+          { status: 400 }
+        );
+      }
+      nextOwnerName = targetMember.user.name;
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
+      if (d.newOwnerId && d.newOwnerId !== user.id) {
+        await tx.tripMember.update({
+          where: { tripId_userId: { tripId, userId: user.id } },
+          data: { role: "MEMBER" },
+        });
+        await tx.tripMember.update({
+          where: { tripId_userId: { tripId, userId: d.newOwnerId } },
+          data: { role: "OWNER" },
+        });
+      }
+
       const trip = await tx.trip.update({
         where: { id: tripId },
         data: {
@@ -102,24 +136,41 @@ export async function PATCH(
           ...(d.endDate !== undefined ? { endDate: nextEnd } : {}),
           ...(d.budgetMinor !== undefined ? { budgetMinor: d.budgetMinor } : {}),
           ...(d.isArchived !== undefined ? { isArchived: d.isArchived } : {}),
+          ...(d.isLocked !== undefined ? { isLocked: d.isLocked } : {}),
+          ...(d.newOwnerId && d.newOwnerId !== user.id
+            ? { createdById: d.newOwnerId }
+            : {}),
         },
       });
+
+      const action = nextOwnerName
+        ? "OWNERSHIP_TRANSFERRED"
+        : d.isArchived !== undefined
+          ? d.isArchived
+            ? "TRIP_ARCHIVED"
+            : "TRIP_UNARCHIVED"
+          : d.isLocked !== undefined
+            ? d.isLocked
+              ? "TRIP_LOCKED"
+              : "TRIP_UNLOCKED"
+            : "TRIP_UPDATED";
+
+      const summary = nextOwnerName
+        ? `${user.name} transferred trip ownership to ${nextOwnerName}`
+        : d.isArchived !== undefined
+          ? `${user.name} ${d.isArchived ? "archived" : "reopened"} "${trip.name}"`
+          : d.isLocked !== undefined
+            ? `${user.name} ${d.isLocked ? "locked expenses for settlement" : "unlocked expenses"}`
+            : `${user.name} updated trip details`;
 
       await tx.activityLog.create({
         data: {
           tripId,
           actorId: user.id,
-          action: d.isArchived !== undefined
-            ? d.isArchived
-              ? "TRIP_ARCHIVED"
-              : "TRIP_UNARCHIVED"
-            : "TRIP_UPDATED",
+          action,
           entityType: "Trip",
           entityId: tripId,
-          summary:
-            d.isArchived !== undefined
-              ? `${user.name} ${d.isArchived ? "archived" : "reopened"} "${trip.name}"`
-              : `${user.name} updated trip details`,
+          summary,
         },
       });
 
@@ -137,6 +188,38 @@ export async function PATCH(
     console.error("PATCH /api/trips/[tripId] error:", error);
     return NextResponse.json(
       { error: "Failed to update trip" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ tripId: string }> }
+) {
+  try {
+    const user = await requireApiUser();
+    const { tripId } = await context.params;
+    const caller = await requireTripMember(tripId, user.id);
+    if (caller.role !== "OWNER") {
+      return NextResponse.json(
+        { error: "Only the trip owner can delete this trip" },
+        { status: 403 }
+      );
+    }
+
+    await prisma.trip.delete({ where: { id: tripId } });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    console.error("DELETE /api/trips/[tripId] error:", error);
+    return NextResponse.json(
+      { error: "Failed to delete trip" },
       { status: 500 }
     );
   }

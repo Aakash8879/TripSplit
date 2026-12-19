@@ -1,24 +1,33 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
 
+const actionSchema = z
+  .object({
+    action: z.enum(["confirm", "reverse"]).default("reverse"),
+  })
+  .optional();
+
 export async function PATCH(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ tripId: string; settlementId: string }> }
 ) {
   try {
     const user = await requireApiUser();
     const { tripId, settlementId } = await context.params;
     const caller = await requireTripMember(tripId, user.id);
-    if (caller.role !== "OWNER") {
-      return NextResponse.json(
-        { error: "Only the trip owner can reverse settlements" },
-        { status: 403 }
-      );
-    }
+
+    const rawBody = await request.json().catch(() => undefined);
+    const parsed = actionSchema.safeParse(rawBody);
+    const action = parsed.success ? (parsed.data?.action ?? "reverse") : "reverse";
 
     const existing = await prisma.settlement.findFirst({
-      where: { id: settlementId, tripId, status: "COMPLETED" },
+      where: {
+        id: settlementId,
+        tripId,
+        status: action === "confirm" ? "PENDING" : { in: ["PENDING", "COMPLETED"] },
+      },
       include: {
         fromUser: { select: { name: true } },
         toUser: { select: { name: true } },
@@ -27,8 +36,58 @@ export async function PATCH(
 
     if (!existing) {
       return NextResponse.json(
-        { error: "Active settlement not found" },
+        {
+          error:
+            action === "confirm"
+              ? "Pending settlement not found"
+              : "Active settlement not found",
+        },
         { status: 404 }
+      );
+    }
+
+    if (action === "confirm") {
+      if (caller.role !== "OWNER" && existing.toUserId !== user.id) {
+        return NextResponse.json(
+          { error: "Only the recipient or trip owner can confirm receipt" },
+          { status: 403 }
+        );
+      }
+
+      const confirmed = await prisma.$transaction(async (tx) => {
+        const s = await tx.settlement.update({
+          where: { id: settlementId },
+          data: {
+            status: "COMPLETED",
+            confirmedAt: new Date(),
+            confirmedById: user.id,
+          },
+        });
+
+        await tx.activityLog.create({
+          data: {
+            tripId,
+            actorId: user.id,
+            action: "SETTLEMENT_CONFIRMED",
+            entityType: "Settlement",
+            entityId: settlementId,
+            summary: `${user.name} confirmed ${existing.fromUser.name}'s ${existing.currency} ${(existing.amountMinor / 100).toFixed(2)} payment to ${existing.toUser.name}`,
+          },
+        });
+
+        return s;
+      });
+
+      return NextResponse.json({ settlement: confirmed });
+    }
+
+    // Reverse: owner can reverse any settlement; sender can cancel their own PENDING settlement.
+    const canReversePendingSelf =
+      existing.status === "PENDING" && existing.fromUserId === user.id;
+    if (caller.role !== "OWNER" && !canReversePendingSelf) {
+      return NextResponse.json(
+        { error: "Only the trip owner can reverse completed settlements" },
+        { status: 403 }
       );
     }
 
@@ -45,7 +104,7 @@ export async function PATCH(
           action: "SETTLEMENT_REVERSED",
           entityType: "Settlement",
           entityId: settlementId,
-          summary: `${user.name} reversed settlement (${existing.fromUser.name} → ${existing.toUser.name})`,
+          summary: `${user.name} reversed ${existing.kind === "ADVANCE" ? "advance" : "settlement"} (${existing.fromUser.name} → ${existing.toUser.name})`,
         },
       });
 
@@ -62,7 +121,7 @@ export async function PATCH(
     }
     console.error("PATCH /api/trips/[tripId]/settlements/[settlementId] error:", error);
     return NextResponse.json(
-      { error: "Failed to reverse settlement" },
+      { error: "Failed to update settlement" },
       { status: 500 }
     );
   }

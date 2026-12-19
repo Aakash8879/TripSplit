@@ -51,13 +51,41 @@ export function SettlementsView({
   } | null>(null);
   const [reversing, setReversing] = React.useState(false);
 
+  async function confirmReceipt(tripId: string, settlementId: string) {
+    try {
+      const res = await fetch(
+        `/api/trips/${tripId}/settlements/${settlementId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "confirm" }),
+        },
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Could not confirm receipt");
+        return;
+      }
+      toast.success("Payment confirmed");
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      toast.error("Network error while confirming receipt");
+    }
+  }
+
   async function confirmReverse() {
     if (!reverseTarget) return;
     setReversing(true);
     try {
       const res = await fetch(
         `/api/trips/${reverseTarget.tripId}/settlements/${reverseTarget.settlementId}`,
-        { method: "PATCH" },
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "reverse" }),
+        },
       );
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -122,6 +150,7 @@ export function SettlementsView({
                     tripId: item.tripId,
                     tripName: item.tripName,
                     currency: item.currency,
+                    currentUserId,
                     fromUser: item.fromUser,
                     toUser: item.toUser,
                     suggestedAmountMinor: item.transfer.amountMinor,
@@ -146,7 +175,12 @@ export function SettlementsView({
             <SettlementHistory
               items={history}
               currentUserId={currentUserId}
-              canReverse={(s) => s.canReverse}
+              canConfirm={(s) => s.toUser.id === currentUserId || s.canReverse}
+              onConfirm={(s) => void confirmReceipt(s.tripId, s.id)}
+              canReverse={(s) =>
+                s.canReverse ||
+                (s.status === "PENDING" && s.fromUser.id === currentUserId)
+              }
               onReverse={(s) =>
                 setReverseTarget({ tripId: s.tripId, settlementId: s.id })
               }

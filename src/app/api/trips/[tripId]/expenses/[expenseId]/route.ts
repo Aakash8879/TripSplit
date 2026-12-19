@@ -3,7 +3,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser, requireTripMember } from "@/lib/auth";
 import { safeReceiptUrlSchema } from "@/lib/validation";
+import { buildExpenseUpdateDiff } from "@/lib/services/expense-diff";
 import { resolveExpenseMoneyAndSplits } from "@/lib/services/expense-payload";
+import { cleanupOrphanedReceipt } from "@/lib/services/receipt-cleanup";
 
 const expenseItemSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -71,8 +73,25 @@ export async function PATCH(
     const { tripId, expenseId } = await context.params;
     const membership = await requireTripMember(tripId, user.id);
 
+    if (membership.trip.isArchived) {
+      return NextResponse.json(
+        { error: "This trip is archived. Reopen it in Trip settings to edit expenses." },
+        { status: 409 }
+      );
+    }
+    if (membership.trip.isLocked) {
+      return NextResponse.json(
+        { error: "This trip is locked for final settlement. Unlock it in Trip settings to edit expenses." },
+        { status: 409 }
+      );
+    }
+
     const existing = await prisma.expense.findFirst({
       where: { id: expenseId, tripId, isDeleted: false },
+      include: {
+        payers: { select: { userId: true, amountPaidMinor: true } },
+        splits: { select: { userId: true, amountOwedMinor: true } },
+      },
     });
 
     if (!existing) {
@@ -101,9 +120,12 @@ export async function PATCH(
 
     const tripMembers = await prisma.tripMember.findMany({
       where: { tripId },
-      select: { userId: true },
+      include: { user: { select: { name: true } } },
     });
     const memberSet = new Set(tripMembers.map((m) => m.userId));
+    const nameByUserId = new Map(
+      tripMembers.map((m) => [m.userId, m.user.name])
+    );
     for (const p of d.payers) {
       if (!memberSet.has(p.userId)) {
         return NextResponse.json(
@@ -171,6 +193,31 @@ export async function PATCH(
     } = normalized;
 
     const isItemized = d.splitMethod === "ITEMIZED";
+    const diff = buildExpenseUpdateDiff(
+      {
+        title: existing.title,
+        amountMinor: existing.amountMinor,
+        currency: existing.currency,
+        category: existing.category,
+        splitMethod: existing.splitMethod,
+        expenseDate: existing.expenseDate,
+        receiptUrl: existing.receiptUrl,
+        payers: existing.payers,
+        splits: existing.splits,
+      },
+      {
+        title: d.title,
+        amountMinor: resolvedAmountMinor,
+        currency: tripCurrency,
+        category: d.category,
+        splitMethod: d.splitMethod,
+        expenseDate,
+        receiptUrl: d.receiptUrl || null,
+        payers: validatedPayers,
+        splits: calculatedSplits,
+      },
+      nameByUserId
+    );
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.expensePayer.deleteMany({ where: { expenseId } });
@@ -190,7 +237,7 @@ export async function PATCH(
           fxRateMicros,
           category: d.category,
           splitMethod: d.splitMethod,
-          expenseDate: new Date(d.expenseDate),
+          expenseDate,
           receiptUrl: d.receiptUrl || null,
           taxMinor: isItemized ? (d.taxMinor ?? 0) : 0,
           discountMinor: isItemized ? (d.discountMinor ?? 0) : 0,
@@ -232,6 +279,10 @@ export async function PATCH(
         },
       });
 
+      if (existing.receiptUrl && existing.receiptUrl !== (d.receiptUrl || null)) {
+        await cleanupOrphanedReceipt(tx, tripId, existing.receiptUrl);
+      }
+
       await tx.activityLog.create({
         data: {
           tripId,
@@ -239,7 +290,11 @@ export async function PATCH(
           action: "EXPENSE_UPDATED",
           entityType: "Expense",
           entityId: expenseId,
-          summary: `${user.name} updated expense "${expense.title}" (${expense.currency} ${(expense.amountMinor / 100).toFixed(2)})`,
+          summary: `${user.name} ${diff.summary}`,
+          metadataJson:
+            diff.changes.length > 0
+              ? JSON.stringify({ changes: diff.changes })
+              : null,
         },
       });
 
@@ -270,10 +325,17 @@ export async function DELETE(
     const user = await requireApiUser();
     const { tripId, expenseId } = await context.params;
     const caller = await requireTripMember(tripId, user.id);
-    if (caller.role !== "OWNER") {
+
+    if (caller.trip.isArchived) {
       return NextResponse.json(
-        { error: "Only the trip owner can delete expenses" },
-        { status: 403 }
+        { error: "This trip is archived. Reopen it in Trip settings to delete expenses." },
+        { status: 409 }
+      );
+    }
+    if (caller.trip.isLocked) {
+      return NextResponse.json(
+        { error: "This trip is locked for final settlement. Unlock it in Trip settings to delete expenses." },
+        { status: 409 }
       );
     }
 
@@ -285,11 +347,20 @@ export async function DELETE(
       return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     }
 
+    if (caller.role !== "OWNER" && existing.createdById !== user.id) {
+      return NextResponse.json(
+        { error: "Only the trip owner or the person who added this expense can delete it" },
+        { status: 403 }
+      );
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.expense.update({
         where: { id: expenseId },
         data: { isDeleted: true },
       });
+
+      await cleanupOrphanedReceipt(tx, tripId, existing.receiptUrl);
 
       await tx.activityLog.create({
         data: {

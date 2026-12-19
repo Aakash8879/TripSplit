@@ -410,7 +410,7 @@ export interface LedgerSettlementInput {
   toUserId: string;
   amountMinor: number;
   kind?: "SETTLEMENT" | "ADVANCE";
-  status: "COMPLETED" | "REVERSED";
+  status: "PENDING" | "COMPLETED" | "REVERSED";
 }
 
 export interface PoolHolderSummary {

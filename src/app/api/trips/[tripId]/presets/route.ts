@@ -27,7 +27,13 @@ export async function GET(
   try {
     const user = await requireApiUser();
     const { tripId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const membership = await requireTripMember(tripId, user.id);
+    if (membership.trip.isArchived || membership.trip.isLocked) {
+      return NextResponse.json(
+        { error: "Unlock or reopen this trip before changing presets" },
+        { status: 409 }
+      );
+    }
 
     const presets = await prisma.splitPreset.findMany({
       where: { tripId },
@@ -58,7 +64,13 @@ export async function POST(
   try {
     const user = await requireApiUser();
     const { tripId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const membership = await requireTripMember(tripId, user.id);
+    if (membership.trip.isArchived || membership.trip.isLocked) {
+      return NextResponse.json(
+        { error: "Unlock or reopen this trip before changing presets" },
+        { status: 409 }
+      );
+    }
 
     const body = await request.json().catch(() => null);
     const parsed = presetSchema.safeParse(body);

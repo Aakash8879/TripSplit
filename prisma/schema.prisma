@@ -41,6 +41,7 @@ enum SplitMethod {
 }
 
 enum SettlementStatus {
+  PENDING
   COMPLETED
   REVERSED
 }
@@ -99,6 +100,7 @@ model Trip {
   budgetMinor Int?
   currency    String   @default("INR")
   isArchived  Boolean  @default(false)
+  isLocked    Boolean  @default(false)
   createdById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -292,6 +294,8 @@ model Settlement {
   note           String?
   idempotencyKey String?
   settledAt      DateTime         @default(now())
+  confirmedAt    DateTime?
+  confirmedById  String?
   createdById    String
   createdAt      DateTime         @default(now())
 

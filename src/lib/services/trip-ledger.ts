@@ -17,6 +17,7 @@ export interface TripWithLedger {
     budgetMinor: number | null;
     currency: string;
     isArchived: boolean;
+    isLocked: boolean;
     createdById: string;
     createdAt: Date;
   };
@@ -81,6 +82,7 @@ export interface TripWithLedger {
     status: string;
     note: string | null;
     settledAt: Date;
+    confirmedAt: Date | null;
     fromUser: { id: string; name: string; avatarUrl: string | null };
     toUser: { id: string; name: string; avatarUrl: string | null };
   }>;
@@ -89,6 +91,7 @@ export interface TripWithLedger {
     action: string;
     entityType: string;
     summary: string;
+    metadataJson: string | null;
     createdAt: Date;
     actor: { id: string; name: string };
   }>;
@@ -223,6 +226,7 @@ export async function getTripWithLedger(
       budgetMinor: trip.budgetMinor,
       currency: trip.currency,
       isArchived: trip.isArchived,
+      isLocked: trip.isLocked,
       createdById: trip.createdById,
       createdAt: trip.createdAt,
     },

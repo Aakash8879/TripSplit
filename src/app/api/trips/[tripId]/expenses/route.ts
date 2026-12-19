@@ -74,6 +74,19 @@ export async function POST(
     const { tripId } = await context.params;
     const membership = await requireTripMember(tripId, user.id);
 
+    if (membership.trip.isArchived) {
+      return NextResponse.json(
+        { error: "This trip is archived. Reopen it in Trip settings to add expenses." },
+        { status: 409 }
+      );
+    }
+    if (membership.trip.isLocked) {
+      return NextResponse.json(
+        { error: "This trip is locked for final settlement. Unlock it in Trip settings to add expenses." },
+        { status: 409 }
+      );
+    }
+
     const body = await request.json();
     const parsed = expenseSchema.safeParse(body);
     if (!parsed.success) {

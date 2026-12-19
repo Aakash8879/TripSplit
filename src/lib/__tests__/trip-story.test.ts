@@ -63,6 +63,7 @@ function makeTrip(
       budgetMinor: null,
       currency: "INR",
       isArchived: false,
+      isLocked: false,
       createdById: "a",
       createdAt: day("2026-12-01"),
     },

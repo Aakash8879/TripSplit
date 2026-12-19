@@ -15,6 +15,7 @@ const settlementSchema = z.object({
   amountMinor: z.number().int().positive("Amount must be greater than zero"),
   currency: z.string().trim().length(3).optional(),
   kind: z.enum(["SETTLEMENT", "ADVANCE"]).default("SETTLEMENT"),
+  requireConfirmation: z.boolean().optional(),
   note: z.string().trim().max(250).nullable().optional(),
   idempotencyKey: z.string().trim().min(1).max(120).optional(),
 });
@@ -28,6 +29,13 @@ export async function POST(
     const user = await requireApiUser();
     const { tripId } = await context.params;
     const membership = await requireTripMember(tripId, user.id);
+
+    if (membership.trip.isArchived) {
+      return NextResponse.json(
+        { error: "This trip is archived. Reopen it in Trip settings to record payments." },
+        { status: 409 }
+      );
+    }
 
     const body = await request.json();
     const parsed = settlementSchema.safeParse(body);
@@ -143,6 +151,8 @@ export async function POST(
         trip.members.map((m) => [m.userId, m.user.name])
       );
 
+      const initialStatus = d.requireConfirmation ? "PENDING" : "COMPLETED";
+
       const created = await tx.settlement.create({
         data: {
           tripId,
@@ -151,24 +161,40 @@ export async function POST(
           amountMinor: d.amountMinor,
           currency: tripCurrency,
           kind: d.kind,
-          status: "COMPLETED",
+          status: initialStatus,
           note: d.note || null,
           idempotencyKey: d.idempotencyKey ?? null,
           createdById: user.id,
+          ...(initialStatus === "COMPLETED"
+            ? { confirmedAt: new Date(), confirmedById: user.id }
+            : {}),
         },
       });
+
+      const fromName = nameById.get(d.fromUserId) ?? "Friend";
+      const toName = nameById.get(d.toUserId) ?? "Friend";
+      const amtStr = `${created.currency} ${(created.amountMinor / 100).toFixed(2)}`;
 
       await tx.activityLog.create({
         data: {
           tripId,
           actorId: user.id,
-          action: d.kind === "ADVANCE" ? "ADVANCE_RECORDED" : "SETTLEMENT_RECORDED",
+          action:
+            initialStatus === "PENDING"
+              ? d.kind === "ADVANCE"
+                ? "ADVANCE_PENDING"
+                : "SETTLEMENT_PENDING"
+              : d.kind === "ADVANCE"
+                ? "ADVANCE_RECORDED"
+                : "SETTLEMENT_RECORDED",
           entityType: "Settlement",
           entityId: created.id,
           summary:
-            d.kind === "ADVANCE"
-              ? `${nameById.get(d.fromUserId)} added ${created.currency} ${(created.amountMinor / 100).toFixed(2)} advance/pool to ${nameById.get(d.toUserId)}`
-              : `${nameById.get(d.fromUserId)} paid ${nameById.get(d.toUserId)} ${created.currency} ${(created.amountMinor / 100).toFixed(2)}`,
+            initialStatus === "PENDING"
+              ? `${fromName} marked ${amtStr} ${d.kind === "ADVANCE" ? "advance" : "payment"} to ${toName} (awaiting confirmation)`
+              : d.kind === "ADVANCE"
+                ? `${fromName} added ${amtStr} advance/pool to ${toName}`
+                : `${fromName} paid ${toName} ${amtStr}`,
         },
       });
 

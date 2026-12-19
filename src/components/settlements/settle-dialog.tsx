@@ -16,6 +16,7 @@ export interface SettleDialogTarget {
   tripId: string;
   tripName: string;
   currency: string;
+  currentUserId?: string;
   fromUser: {
     id: string;
     name: string;
@@ -27,6 +28,7 @@ export interface SettleDialogTarget {
     name: string;
     avatarUrl: string | null;
     upiId?: string | null;
+    isGuest?: boolean;
   };
   suggestedAmountMinor: number;
 }
@@ -45,6 +47,13 @@ function SettleDialogInner({
     (target.suggestedAmountMinor / 100).toString(),
   );
   const [note, setNote] = React.useState("");
+  const canRequestConfirmation =
+    Boolean(target.currentUserId) &&
+    target.fromUser.id === target.currentUserId &&
+    !target.toUser.isGuest;
+  const [requireConfirmation, setRequireConfirmation] = React.useState(
+    canRequestConfirmation,
+  );
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [idempotencyKey] = React.useState(() =>
@@ -79,6 +88,7 @@ function SettleDialogInner({
           toUserId: target.toUser.id,
           amountMinor,
           currency: target.currency,
+          requireConfirmation: canRequestConfirmation ? requireConfirmation : false,
           note: note || null,
           idempotencyKey,
         }),
@@ -88,7 +98,11 @@ function SettleDialogInner({
         setError(data.error || "Failed to record settlement");
         return;
       }
-      toast.success("Payment recorded");
+      toast.success(
+        canRequestConfirmation && requireConfirmation
+          ? `Sent — waiting for ${target.toUser.name} to confirm`
+          : "Payment recorded",
+      );
       onClose();
       onSuccess?.();
       React.startTransition(() => {
@@ -212,6 +226,26 @@ function SettleDialogInner({
             sidebar QR icon to get paid with 1-tap UPI links &amp; QR.
           </p>
         ) : null}
+
+        {canRequestConfirmation && (
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-xs">
+            <input
+              type="checkbox"
+              checked={requireConfirmation}
+              onChange={(e) => setRequireConfirmation(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-foreground"
+            />
+            <span>
+              <span className="block font-bold text-foreground">
+                Wait for {target.toUser.name} to confirm receipt
+              </span>
+              <span className="text-muted-foreground">
+                Balance clears as soon as {target.toUser.name} clicks &ldquo;Confirm
+                received&rdquo;.
+              </span>
+            </span>
+          </label>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>

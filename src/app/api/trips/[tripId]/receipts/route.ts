@@ -13,7 +13,13 @@ export async function POST(
   try {
     const user = await requireApiUser();
     const { tripId } = await context.params;
-    await requireTripMember(tripId, user.id);
+    const membership = await requireTripMember(tripId, user.id);
+    if (membership.trip.isArchived || membership.trip.isLocked) {
+      return NextResponse.json(
+        { error: "Unlock or reopen this trip before uploading receipts" },
+        { status: 409 }
+      );
+    }
 
     const formData = await request.formData().catch(() => null);
     const file = formData?.get("file");

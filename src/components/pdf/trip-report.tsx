@@ -11,6 +11,7 @@ import {
   type ReportContext,
 } from "@/components/pdf/pdf-kit";
 import { getCategoryMeta } from "@/lib/categories";
+import { formatFxRate } from "@/lib/fx";
 import { oldestFirst } from "@/lib/pair-hisab";
 import { groupByTripDay } from "@/lib/trip-days";
 import { formatMinorCurrency } from "@/lib/utils";
@@ -44,6 +45,19 @@ export function TripReport(context: ReportContext) {
 
   function expenseRow(e: (typeof expenses)[number]) {
     const note = e.description ? clean(e.description) : "";
+    const flagNote = e.isFlagged
+      ? `Flagged: ${clean(e.flagReason ?? "Needs review")}`
+      : "";
+    const fxNote =
+      e.originalCurrency && e.originalAmountMinor
+        ? `${formatMinorCurrency(e.originalAmountMinor, e.originalCurrency)}${
+            e.fxRateMicros ? ` @ ${formatFxRate(e.fxRateMicros)}` : ""
+          }`
+        : "";
+    const itemsNote =
+      e.items.length > 0
+        ? `Items: ${e.items.map((it) => clean(it.name)).join(", ")}`
+        : "";
     const payers = e.payers
       .map((p) =>
         e.payers.length > 1
@@ -58,13 +72,29 @@ export function TripReport(context: ReportContext) {
         wrap={false}
       >
         <View style={styles.grow}>
-          <Text style={styles.bold}>{expenseTitle(e, clean)}</Text>
+          <Text style={styles.bold}>
+            {expenseTitle(e, clean)}
+            {e.isFlagged ? " [FLAGGED]" : ""}
+          </Text>
           <Text style={[styles.muted, styles.small]}>
             {payers} paid. {describeSplit(e, nameOf, money)}
           </Text>
+          {itemsNote ? (
+            <Text style={[styles.muted, styles.small]}>{itemsNote}</Text>
+          ) : null}
+          {flagNote ? (
+            <Text style={[styles.small, { color: colors.negative }]}>
+              {flagNote}
+            </Text>
+          ) : null}
           {note ? <Text style={styles.small}>{note}</Text> : null}
         </View>
-        <Text style={styles.bold}>{money(e.amountMinor)}</Text>
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={styles.bold}>{money(e.amountMinor)}</Text>
+          {fxNote ? (
+            <Text style={[styles.muted, styles.small]}>{fxNote}</Text>
+          ) : null}
+        </View>
       </View>
     );
   }
@@ -253,7 +283,9 @@ export function TripReport(context: ReportContext) {
                   {formatDay(s.settledAt, timeZone)}
                 </Text>
                 <Text style={styles.grow}>
-                  {nameOf(s.fromUserId)} paid {nameOf(s.toUserId)}
+                  {s.kind === "ADVANCE"
+                    ? `${nameOf(s.fromUserId)} sent advance to ${nameOf(s.toUserId)}`
+                    : `${nameOf(s.fromUserId)} paid ${nameOf(s.toUserId)}`}
                   {note ? <Text style={styles.muted}> ({note})</Text> : null}
                 </Text>
                 <Text style={styles.bold}>{money(s.amountMinor)}</Text>
@@ -274,6 +306,14 @@ function describeSplit(
   if (splits.length === 1) return `For ${nameOf(splits[0].userId)}.`;
   if (splitMethod === "EQUAL") {
     return `Split equally: ${splits.map((s) => nameOf(s.userId)).join(", ")}.`;
+  }
+  if (splitMethod === "SHARES") {
+    return `Split by shares: ${splits
+      .map(
+        (s) =>
+          `${nameOf(s.userId)}${s.shareWeightUnits ? ` (${s.shareWeightUnits / 100}x)` : ""} ${money(s.amountOwedMinor)}`,
+      )
+      .join(", ")}.`;
   }
   return `Split: ${splits
     .map((s) => `${nameOf(s.userId)} ${money(s.amountOwedMinor)}`)

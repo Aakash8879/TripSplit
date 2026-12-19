@@ -11,6 +11,7 @@ import {
   FileDown,
   Flag,
   Link2,
+  Lock,
   Pencil,
   Plus,
   QrCode,
@@ -435,7 +436,11 @@ export function TripDetailView({
       } else {
         const res = await fetch(
           `/api/trips/${trip.id}/settlements/${confirmAction.id}`,
-          { method: "PATCH" },
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "reverse" }),
+          },
         );
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -450,6 +455,51 @@ export function TripDetailView({
       });
     } finally {
       setConfirmBusy(false);
+    }
+  }
+
+  async function handleConfirmSettlement(settlementId: string) {
+    try {
+      const res = await fetch(
+        `/api/trips/${trip.id}/settlements/${settlementId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "confirm" }),
+        },
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Could not confirm payment");
+        return;
+      }
+      toast.success("Payment confirmed");
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      toast.error("Network error while confirming payment");
+    }
+  }
+
+  async function handleUnlockExpenses() {
+    try {
+      const res = await fetch(`/api/trips/${trip.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isLocked: false }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Could not unlock trip");
+        return;
+      }
+      toast.success("Expenses unlocked");
+      React.startTransition(() => {
+        router.refresh();
+      });
+    } catch {
+      toast.error("Network error while unlocking trip");
     }
   }
 
@@ -594,6 +644,12 @@ export function TripDetailView({
           <span className="inline-flex flex-wrap items-center gap-x-3 break-words">
             {trip.name}
             {trip.isArchived && <Badge variant="outline">Archived</Badge>}
+            {trip.isLocked && (
+              <Badge variant="outline" className="gap-1">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                Locked
+              </Badge>
+            )}
           </span>
         }
         description={`${trip.destination}, ${formatDateRange(trip.startDate, trip.endDate)}`}
@@ -627,7 +683,7 @@ export function TripDetailView({
                 Trip settings
               </Button>
             )}
-            {!trip.isArchived && (
+            {!trip.isArchived && !trip.isLocked && (
               <Button
                 asChild
                 size="lg"
@@ -646,6 +702,26 @@ export function TripDetailView({
         <p className="-mt-4 max-w-prose whitespace-pre-line text-sm">
           {trip.description}
         </p>
+      )}
+      {trip.isLocked && !trip.isArchived && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm">
+          <div className="flex items-center gap-2 font-semibold">
+            <Lock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <span>
+              Expenses are locked for final settlement — Settle up remains open.
+            </span>
+          </div>
+          {isOwner && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void handleUnlockExpenses()}
+            >
+              Unlock expenses
+            </Button>
+          )}
+        </div>
       )}
 
       <Signboard aria-label="Trip summary">
@@ -868,7 +944,8 @@ export function TripDetailView({
                   expenses={filteredExpenses}
                   trip={trip}
                   currentUserId={currentUserId}
-                  canDelete={isOwner}
+                  canDelete={(exp) => isOwner || exp.createdBy.id === currentUserId}
+                  readOnly={trip.isArchived || trip.isLocked}
                   onEdit={startEditing}
                   onDelete={handleDeleteExpense}
                   onViewReceipt={(exp) => {
@@ -990,6 +1067,14 @@ export function TripDetailView({
                     upiId: to.upiId,
                     isGuest: to.isGuest,
                   };
+                  const pendingMinor = settlements
+                    .filter(
+                      (s) =>
+                        s.status === "PENDING" &&
+                        s.fromUserId === t.fromUserId &&
+                        s.toUserId === t.toUserId,
+                    )
+                    .reduce((acc, s) => acc + s.amountMinor, 0);
                   return (
                     <TransferRow
                       key={`${t.fromUserId}-${t.toUserId}`}
@@ -998,11 +1083,17 @@ export function TripDetailView({
                       currentUserId={currentUserId}
                       amountMinor={t.amountMinor}
                       currency={trip.currency}
+                      detail={
+                        pendingMinor > 0
+                          ? `${formatMinorCurrency(pendingMinor, trip.currency)} awaiting confirmation below`
+                          : undefined
+                      }
                       onSettle={() =>
                         setSettleTarget({
                           tripId: trip.id,
                           tripName: trip.name,
                           currency: trip.currency,
+                          currentUserId,
                           fromUser,
                           toUser,
                           suggestedAmountMinor: t.amountMinor,
@@ -1085,7 +1176,12 @@ export function TripDetailView({
                 <SettlementHistory
                   items={settlements}
                   currentUserId={currentUserId}
-                  canReverse={() => isOwner}
+                  canConfirm={(s) => s.toUser.id === currentUserId || isOwner}
+                  onConfirm={(s) => void handleConfirmSettlement(s.id)}
+                  canReverse={(s) =>
+                    isOwner ||
+                    (s.status === "PENDING" && s.fromUser.id === currentUserId)
+                  }
                   onReverse={(s) => handleReverseSettlement(s.id)}
                 />
               </CardContent>
@@ -1367,17 +1463,48 @@ export function TripDetailView({
             </CardHeader>
             <CardContent>
               <ul className="divide-y divide-border">
-                {activityLogs.map((log) => (
-                  <li
-                    key={log.id}
-                    className="flex items-baseline justify-between gap-4 py-3 first:pt-0 last:pb-0"
-                  >
-                    <p className="min-w-0 break-words">{log.summary}</p>
-                    <span className="shrink-0 text-sm text-muted-foreground">
-                      {formatShortDate(log.createdAt)}
-                    </span>
-                  </li>
-                ))}
+                {activityLogs.map((log) => {
+                  let changes: string[] = [];
+                  if (log.metadataJson) {
+                    try {
+                      const parsed = JSON.parse(log.metadataJson) as {
+                        changes?: unknown;
+                      };
+                      if (Array.isArray(parsed.changes)) {
+                        changes = parsed.changes.filter(
+                          (c): c is string => typeof c === "string",
+                        );
+                      }
+                    } catch {
+                      // ignore malformed metadata
+                    }
+                  }
+                  return (
+                    <li
+                      key={log.id}
+                      className="space-y-1.5 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex items-baseline justify-between gap-4">
+                        <p className="min-w-0 break-words">{log.summary}</p>
+                        <span className="shrink-0 text-sm text-muted-foreground">
+                          {formatShortDate(log.createdAt)}
+                        </span>
+                      </div>
+                      {changes.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {changes.map((c, idx) => (
+                            <span
+                              key={idx}
+                              className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                            >
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </CardContent>
           </Card>
@@ -1455,6 +1582,8 @@ export function TripDetailView({
       <TripSettingsDialog
         open={settingsOpen}
         trip={trip}
+        members={ledger.balances}
+        currentUserId={currentUserId}
         onClose={() => setSettingsOpen(false)}
       />
 

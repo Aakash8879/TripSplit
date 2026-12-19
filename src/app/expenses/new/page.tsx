@@ -24,7 +24,7 @@ async function NewExpenseContent({
     where: {
       userId,
       status: "ACTIVE",
-      trip: { isArchived: false },
+      trip: { isArchived: false, isLocked: false },
     },
     include: {
       trip: {
