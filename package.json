@@ -8,10 +8,15 @@
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "node scripts/e2e-smoke.mjs",
+    "mobile:assets": "node scripts/generate-mobile-assets.mjs",
+    "cap:sync": "npx cap sync android",
+    "cap:android": "npx cap open android",
     "postinstall": "prisma generate",
     "db:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "@neon/config": "^1.14.22",
     "@neon/env": "^2.1.25",
     "@prisma/client": "^6.19.3",
@@ -37,6 +42,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
