@@ -22,7 +22,7 @@ Because Put Hisab runs Next.js Server Components, `/api/*` routes, Prisma, and N
      - `ANDROID_KEY_ALIAS`
      - `ANDROID_KEY_PASSWORD`
 3. Go to **Actions → Build Android APK → Run workflow** (or push to `android/**`).
-4. Download **PutHisab-release-apk** (`app-release.apk`, signed release build with `debuggable="false"`, R8 minification, and HTTPS-only network policy) or **PutHisab-release-aab** (`app-release.aab` for Google Play Console Internal Testing).
+4. Download **PutHisab-release-apk** (`PutHisab.apk`, signed release build with `debuggable="false"`, R8 minification, and HTTPS-only network policy) or **PutHisab-release-aab** (`PutHisab.aab` for Google Play Console Internal Testing).
 
 > **Zero-Warning Alternative (PWA Install):** Opening your live HTTPS URL in **Chrome on Android → Menu → Add to Home screen → Install** installs Put Hisab as a Google-signed WebAPK with **no Play Protect / Unknown Apps warnings** and automatic updates.
 

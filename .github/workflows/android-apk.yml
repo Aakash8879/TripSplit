@@ -91,26 +91,33 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease bundleRelease --no-daemon
 
-      - name: Verify APK Signature & Print SHA-256 Fingerprint
+      - name: Verify APK Signature & Prepare PutHisab.apk
         run: |
-          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          AAB_SRC="android/app/build/outputs/bundle/release/app-release.aab"
+          OUT_DIR="$RUNNER_TEMP/puthisab-out"
+          mkdir -p "$OUT_DIR"
+          cp "$APK_SRC" "$OUT_DIR/PutHisab.apk"
+          cp "$AAB_SRC" "$OUT_DIR/PutHisab.aab"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+            "$APKSIGNER" verify --verbose --print-certs "$OUT_DIR/PutHisab.apk"
           else
-            keytool -printcert -jarfile "$APK_PATH"
+            keytool -printcert -jarfile "$OUT_DIR/PutHisab.apk"
           fi
+          echo "RELEASE_APK_PATH=$OUT_DIR/PutHisab.apk" >> "$GITHUB_ENV"
+          echo "RELEASE_AAB_PATH=$OUT_DIR/PutHisab.aab" >> "$GITHUB_ENV"
 
-      - name: Upload Signed Release APK
+      - name: Upload Signed Release APK (PutHisab.apk)
         uses: actions/upload-artifact@v4
         with:
           name: PutHisab-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: ${{ env.RELEASE_APK_PATH }}
           if-no-files-found: error
 
-      - name: Upload Signed Release AAB (Play Console)
+      - name: Upload Signed Release AAB (PutHisab.aab)
         uses: actions/upload-artifact@v4
         with:
           name: PutHisab-release-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          path: ${{ env.RELEASE_AAB_PATH }}
           if-no-files-found: error
