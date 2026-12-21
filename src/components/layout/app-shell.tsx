@@ -28,6 +28,7 @@ import { loadPage } from "@/lib/load-page";
 import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
+import { AppUpdatePrompt } from "@/components/layout/app-update";
 import {
   NotificationBellButton,
   NotificationDialog,
@@ -90,6 +91,7 @@ export function AppShell({
     <div className="flex min-h-dvh flex-col lg:flex-row">
       <NavigationProgress />
       <PullToRefresh />
+      <AppUpdatePrompt />
       <a
         href="#content"
         className="sr-only z-50 rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"

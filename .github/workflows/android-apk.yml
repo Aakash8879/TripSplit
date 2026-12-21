@@ -18,6 +18,9 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      # Needed to publish the APK as a GitHub Release for in-app updates
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -62,6 +65,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
             FINAL_KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
             echo "Using persistent release keystore from repository secrets."
+            echo "PERMANENT_KEY=true" >> "$GITHUB_ENV"
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set. Generating a one-time release keystore for this build; set ANDROID_KEYSTORE_* secrets for permanent app upgrades."
             KEYSTORE_PASS="puthisab-ci-release-key"
@@ -121,3 +125,23 @@ jobs:
           name: PutHisab-release-aab
           path: ${{ env.RELEASE_AAB_PATH }}
           if-no-files-found: error
+
+      # The app checks GitHub Releases for newer builds. Only builds signed with
+      # the permanent key are published: Android refuses updates signed with a
+      # different key, so a one-time key build would be an update nobody can install.
+      - name: Publish release for in-app updates
+        if: github.ref == 'refs/heads/main' && env.PERMANENT_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-${{ github.run_number }}"
+          NOTES="$(git log -1 --pretty=%s)"
+          gh release create "$TAG" "$RELEASE_APK_PATH" \
+            --title "Put Hisab 1.0.${{ github.run_number }}" \
+            --notes "$NOTES" \
+            --target "${{ github.sha }}" \
+            --latest
+
+      - name: Explain skipped release
+        if: github.ref == 'refs/heads/main' && env.PERMANENT_KEY != 'true'
+        run: echo "::warning::No release published, so the app won't offer this build as an update. Set the ANDROID_KEYSTORE_* secrets to turn on in-app updates."

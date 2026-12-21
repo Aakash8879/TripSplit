@@ -7,6 +7,7 @@ import {
   KeyRound,
   LogOut,
   QrCode,
+  Smartphone,
   UserPlus,
   X,
 } from "lucide-react";
@@ -22,6 +23,8 @@ import { Signboard } from "@/components/ui/signboard";
 import type { AuthenticatedUser } from "@/lib/auth";
 import { haptic } from "@/lib/haptics";
 import { loadPage } from "@/lib/load-page";
+import { getAndroidApp, isAndroidApp } from "@/lib/native-bridge";
+import { CHECK_UPDATE_EVENT } from "@/components/layout/app-update";
 import type { FriendSummary, FriendsOverview } from "@/lib/services/friends";
 
 export function ProfileView({
@@ -137,6 +140,7 @@ export function ProfileView({
                 }
                 onClick={() => setUpiOpen(true)}
               />
+              <AppVersionRow />
               <SettingRow
                 icon={<KeyRound className="h-5 w-5" aria-hidden="true" />}
                 title="Recovery code"
@@ -411,11 +415,13 @@ function FriendsCard({
         {friends.length === 0 ? (
           <p className="rounded-xl bg-muted/60 px-4 py-5 text-center text-sm text-muted-foreground">
             No saved friends yet. Add one above
-            {suggestions.length > 0 ? ", or save someone from your trips" : ""}
-            .
+            {suggestions.length > 0 ? ", or save someone from your trips" : ""}.
           </p>
         ) : (
-          <ul className="-mx-2 divide-y divide-border" aria-label="Saved friends">
+          <ul
+            className="-mx-2 divide-y divide-border"
+            aria-label="Saved friends"
+          >
             {friends.map((f) => (
               <li key={f.id} className="flex items-center gap-3 px-2 py-2.5">
                 <Avatar name={f.name} avatarUrl={f.avatarUrl} size="md" />
@@ -471,5 +477,26 @@ function FriendsCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const subscribeNever = () => () => {};
+
+/** Only in the Android app: its version and a button to check for updates. */
+function AppVersionRow() {
+  const inApp = React.useSyncExternalStore(
+    subscribeNever,
+    isAndroidApp,
+    () => false,
+  );
+  if (!inApp) return null;
+  const name = getAndroidApp()?.getVersionName();
+  return (
+    <SettingRow
+      icon={<Smartphone className="h-5 w-5" aria-hidden="true" />}
+      title="Check for app updates"
+      detail={name ? `You have version ${name}` : "You have an older version"}
+      onClick={() => window.dispatchEvent(new Event(CHECK_UPDATE_EVENT))}
+    />
   );
 }

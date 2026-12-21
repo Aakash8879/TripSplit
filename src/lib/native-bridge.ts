@@ -62,3 +62,31 @@ export function closeTopDialog(): boolean {
   );
   return true;
 }
+
+interface AndroidAppBridge {
+  getVersionCode(): number;
+  getVersionName(): string;
+  /** "downloading" | "permission" | "invalid" | "failed" */
+  installUpdate(url: string): string;
+}
+
+/** True inside the Android app, including old builds without the update bridge. */
+export function isAndroidApp(): boolean {
+  return typeof window !== "undefined" && "PutHisabNotify" in window;
+}
+
+export function getAndroidApp(): AndroidAppBridge | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (
+    window as Window & { PutHisabApp?: Partial<AndroidAppBridge> }
+  ).PutHisabApp;
+  if (
+    bridge &&
+    typeof bridge.getVersionCode === "function" &&
+    typeof bridge.getVersionName === "function" &&
+    typeof bridge.installUpdate === "function"
+  ) {
+    return bridge as AndroidAppBridge;
+  }
+  return null;
+}

@@ -1,19 +1,26 @@
 package com.puthisab.app;
 
 import android.Manifest;
+import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -26,6 +33,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.File;
@@ -43,6 +51,30 @@ public class MainActivity extends BridgeActivity {
     private static final String EXTRA_NAV_PATH = "puthisab_nav_path";
     private static final int REQ_POST_NOTIFICATIONS = 1042;
     private static final int MAX_EXPORT_BYTES = 20 * 1024 * 1024;
+    // Updates are only ever downloaded from this repo's GitHub Releases
+    private static final String UPDATE_URL_PREFIX =
+        "https://github.com/Aakash8879/TripSplit/releases/download/";
+    private static final String UPDATE_FILE_NAME = "PutHisab-update.apk";
+    private static final String APK_MIME = "application/vnd.android.package-archive";
+
+    private volatile long updateDownloadId = -1;
+
+    private final BroadcastReceiver updateDownloadReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+            if (id == -1 || id != updateDownloadId) {
+                return;
+            }
+            updateDownloadId = -1;
+            if (updateDownloadSucceeded(id)) {
+                notifyUpdateStatus("ready");
+                openUpdateInstaller();
+            } else {
+                notifyUpdateStatus("failed");
+            }
+        }
+    };
     // Asks the page to close its top sheet; true when it did
     private static final String CLOSE_SHEET_JS =
         "(function(){try{return !!(window.__putHisabBack&&window.__putHisabBack());}catch(e){return false;}})()";
@@ -57,6 +89,12 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         ensureNotificationChannel();
         registerBackHandler();
+        ContextCompat.registerReceiver(
+            this,
+            updateDownloadReceiver,
+            new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            ContextCompat.RECEIVER_EXPORTED
+        );
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.getWebView().addJavascriptInterface(
@@ -66,6 +104,10 @@ public class MainActivity extends BridgeActivity {
             this.bridge.getWebView().addJavascriptInterface(
                 new FileBridge(),
                 "PutHisabFiles"
+            );
+            this.bridge.getWebView().addJavascriptInterface(
+                new AppUpdateBridge(),
+                "PutHisabApp"
             );
             this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                 @Override
@@ -124,6 +166,140 @@ public class MainActivity extends BridgeActivity {
                     null
                 )
             );
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        try {
+            unregisterReceiver(updateDownloadReceiver);
+        } catch (IllegalArgumentException ignored) {
+            // Was never registered
+        }
+        super.onDestroy();
+    }
+
+    private File updateFile() {
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        return dir != null ? new File(dir, UPDATE_FILE_NAME) : null;
+    }
+
+    private boolean updateDownloadSucceeded(long id) {
+        DownloadManager manager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        if (manager == null) {
+            return false;
+        }
+        try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+            if (cursor == null || !cursor.moveToFirst()) {
+                return false;
+            }
+            int column = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+            return column >= 0 && cursor.getInt(column) == DownloadManager.STATUS_SUCCESSFUL;
+        }
+    }
+
+    /** Opens Android's install screen; the person taps Update to finish. */
+    private void openUpdateInstaller() {
+        File file = updateFile();
+        if (file == null || !file.isFile()) {
+            notifyUpdateStatus("failed");
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri, APK_MIME);
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(install);
+        } catch (ActivityNotFoundException e) {
+            notifyUpdateStatus("failed");
+        }
+    }
+
+    /** Tells the page how the update download went: ready or failed. */
+    private void notifyUpdateStatus(String status) {
+        if (this.bridge == null || this.bridge.getWebView() == null) {
+            return;
+        }
+        String js = "window.__putHisabUpdate&&window.__putHisabUpdate(" + JSONObject.quote(status) + ")";
+        this.bridge.getWebView().post(() -> this.bridge.getWebView().evaluateJavascript(js, null));
+    }
+
+    public class AppUpdateBridge {
+        @JavascriptInterface
+        public int getVersionCode() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return (int) PackageInfoCompat.getLongVersionCode(info);
+            } catch (PackageManager.NameNotFoundException e) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public String getVersionName() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return info.versionName != null ? info.versionName : "";
+            } catch (PackageManager.NameNotFoundException e) {
+                return "";
+            }
+        }
+
+        /**
+         * Downloads the APK and opens the installer when it finishes.
+         * Returns downloading, permission (allow installs first), invalid or failed.
+         */
+        @JavascriptInterface
+        public String installUpdate(String url) {
+            if (
+                url == null ||
+                !url.startsWith(UPDATE_URL_PREFIX) ||
+                !url.endsWith(".apk") ||
+                url.contains("..")
+            ) {
+                return "invalid";
+            }
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                runOnUiThread(() -> {
+                    try {
+                        startActivity(new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName())
+                        ));
+                    } catch (ActivityNotFoundException ignored) {
+                        // Very old or locked-down phones; the page offers a link instead
+                    }
+                });
+                return "permission";
+            }
+            if (updateDownloadId != -1) {
+                return "downloading";
+            }
+            DownloadManager manager = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            File target = updateFile();
+            if (manager == null || target == null) {
+                return "failed";
+            }
+            if (target.exists() && !target.delete()) {
+                return "failed";
+            }
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
+                .setTitle("Put Hisab update")
+                .setDescription("Downloading the new version")
+                .setMimeType(APK_MIME)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(
+                    MainActivity.this,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    UPDATE_FILE_NAME
+                );
+            try {
+                updateDownloadId = manager.enqueue(request);
+            } catch (IllegalArgumentException | SecurityException e) {
+                return "failed";
+            }
+            return "downloading";
         }
     }
 
