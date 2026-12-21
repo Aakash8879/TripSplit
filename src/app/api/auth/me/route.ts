@@ -2,11 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, requireApiUser } from "@/lib/auth";
-import { optionalUpiIdSchema } from "@/lib/validation";
+import { displayNameSchema, optionalUpiIdSchema } from "@/lib/validation";
 
-const updateProfileSchema = z.object({
-  upiId: optionalUpiIdSchema,
-});
+// Send only what changes: the UPI dialog sends upiId, the profile page sends name
+const updateProfileSchema = z
+  .object({
+    upiId: optionalUpiIdSchema.optional(),
+    name: displayNameSchema.optional(),
+  })
+  .refine((d) => d.upiId !== undefined || d.name !== undefined, {
+    message: "Nothing to update",
+  });
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -25,7 +31,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         {
           error:
-            parsed.error.issues[0]?.message ?? "Enter a valid UPI ID",
+            parsed.error.issues[0]?.message ?? "Check the details and try again",
         },
         { status: 400 }
       );
@@ -33,7 +39,7 @@ export async function PATCH(request: Request) {
 
     const updated = await prisma.user.update({
       where: { id: user.id },
-      data: { upiId: parsed.data.upiId },
+      data: parsed.data,
       select: {
         id: true,
         name: true,

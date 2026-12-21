@@ -248,3 +248,17 @@ export function RootLoader() {
     </div>
   );
 }
+
+export function ProfileSkeleton() {
+  return (
+    <ShellSkeletonFrame>
+      <div className="space-y-7">
+        <SignSkeleton />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <RowsSkeleton />
+          <RowsSkeleton />
+        </div>
+      </div>
+    </ShellSkeletonFrame>
+  );
+}

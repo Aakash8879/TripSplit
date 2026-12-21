@@ -13,7 +13,10 @@ import {
   KeyRound,
   Loader2,
   QrCode,
+  ChevronRight,
+  UserRound,
 } from "lucide-react";
+import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { BrandMark, MilestoneIcon } from "@/components/brand/brand-mark";
 import { Avatar } from "@/components/ui/avatar";
@@ -24,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { loadPage } from "@/lib/load-page";
 import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
+import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import {
   NotificationBellButton,
   NotificationDialog,
@@ -65,6 +69,7 @@ export function AppShell({
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [recoveryOpen, setRecoveryOpen] = React.useState(false);
   const [upiOpen, setUpiOpen] = React.useState(false);
+  const [accountOpen, setAccountOpen] = React.useState(false);
   const notifications = useNotificationCenter();
 
   async function handleLogout() {
@@ -84,6 +89,7 @@ export function AppShell({
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
       <NavigationProgress />
+      <PullToRefresh />
       <a
         href="#content"
         className="sr-only z-50 rounded-lg bg-primary px-4 py-2 font-bold text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
@@ -135,11 +141,21 @@ export function AppShell({
 
         <div className="space-y-2 px-4 py-4">
           <div className="flex items-center gap-2.5">
-            <Avatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold">{user.name}</p>
-              <p className="truncate text-xs text-white/70">@{user.username}</p>
-            </div>
+            <Link
+              href="/profile"
+              aria-current={pathname === "/profile" ? "page" : undefined}
+              className="-m-1.5 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <Avatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold">
+                  {user.name}
+                </span>
+                <span className="block truncate text-xs text-white/70">
+                  Profile and friends
+                </span>
+              </span>
+            </Link>
             <NotificationBellButton
               unreadCount={notifications.unreadCount}
               onClick={() => notifications.setOpen(true)}
@@ -162,19 +178,25 @@ export function AppShell({
         <Link href="/dashboard" className="min-w-0 shrink">
           <BrandMark />
         </Link>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Avatar name={user.name} avatarUrl={user.avatarUrl} size="xs" />
+        <div className="flex shrink-0 items-center gap-1">
           <NotificationBellButton
             unreadCount={notifications.unreadCount}
             onClick={() => notifications.setOpen(true)}
           />
-          <AccountButtons
-            onUpi={() => setUpiOpen(true)}
-            hasUpi={Boolean(user.upiId)}
-            onRecovery={() => setRecoveryOpen(true)}
-            onLogout={handleLogout}
-            loggingOut={loggingOut}
-          />
+          <button
+            type="button"
+            onClick={() => setAccountOpen(true)}
+            aria-label="Your account"
+            className="relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <Avatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+            {!user.upiId && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-road bg-primary"
+              />
+            )}
+          </button>
         </div>
       </header>
 
@@ -208,6 +230,22 @@ export function AppShell({
         onClose={() => setRecoveryOpen(false)}
         username={user.username}
         hasRecoveryCode={user.hasRecoveryCode}
+      />
+
+      <AccountSheet
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={user}
+        loggingOut={loggingOut}
+        onUpi={() => {
+          setAccountOpen(false);
+          setUpiOpen(true);
+        }}
+        onRecovery={() => {
+          setAccountOpen(false);
+          setRecoveryOpen(true);
+        }}
+        onLogout={handleLogout}
       />
 
       <UpiDialog
@@ -276,7 +314,9 @@ function AccountButtons({
         type="button"
         onClick={onUpi}
         title={hasUpi ? "Edit your UPI ID" : "Add your UPI ID for payments"}
-        aria-label={hasUpi ? "Edit your UPI ID" : "Add your UPI ID for payments"}
+        aria-label={
+          hasUpi ? "Edit your UPI ID" : "Add your UPI ID for payments"
+        }
         className={className}
       >
         <QrCode className="h-4 w-4" />
@@ -311,5 +351,107 @@ function AccountButtons({
         )}
       </button>
     </div>
+  );
+}
+
+/** Phone account menu: one tap target in the top bar instead of three icons. */
+function AccountSheet({
+  open,
+  onClose,
+  user,
+  loggingOut,
+  onUpi,
+  onRecovery,
+  onLogout,
+}: {
+  open: boolean;
+  onClose: () => void;
+  user: AuthenticatedUser;
+  loggingOut: boolean;
+  onUpi: () => void;
+  onRecovery: () => void;
+  onLogout: () => void;
+}) {
+  const row =
+    "flex min-h-14 w-full cursor-pointer items-center gap-3.5 rounded-xl px-3 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50";
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={user.name}
+      description={`@${user.username}`}
+    >
+      <ul className="-mx-2 space-y-1">
+        <li>
+          <Link href="/profile" onClick={onClose} className={row}>
+            <UserRound
+              className="h-5 w-5 shrink-0 text-sign"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">Profile and friends</span>
+              <span className="block text-sm text-muted-foreground">
+                Your name and saved friends list
+              </span>
+            </span>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </Link>
+        </li>
+        <li>
+          <button type="button" onClick={onUpi} className={row}>
+            <QrCode className="h-5 w-5 shrink-0 text-sign" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">UPI ID</span>
+              <span className="block truncate text-sm text-muted-foreground">
+                {user.upiId ?? "Add it so friends can pay you in one tap"}
+              </span>
+            </span>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={onRecovery} className={row}>
+            <KeyRound
+              className="h-5 w-5 shrink-0 text-sign"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">Recovery code</span>
+              <span className="block text-sm text-muted-foreground">
+                {user.hasRecoveryCode ? "Created" : "Not created yet"}
+              </span>
+            </span>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </button>
+        </li>
+        <li className="border-t border-border pt-1">
+          <button
+            type="button"
+            onClick={onLogout}
+            disabled={loggingOut}
+            className={cn(row, "text-negative")}
+          >
+            {loggingOut ? (
+              <Loader2
+                className="h-5 w-5 shrink-0 animate-spin"
+                aria-hidden="true"
+              />
+            ) : (
+              <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+            )}
+            <span className="font-bold">Sign out</span>
+          </button>
+        </li>
+      </ul>
+    </Dialog>
   );
 }

@@ -55,6 +55,8 @@ import { EXPENSE_CATEGORIES } from "@/lib/categories";
 import { isInternalReceiptUrl } from "@/lib/receipt-image";
 import { buildTripFilm } from "@/lib/trip-film";
 import { buildTripSummary, whatsAppShareUrl } from "@/lib/trip-summary";
+import { getAndroidFiles } from "@/lib/native-bridge";
+import { SavedFriendsPicker } from "@/components/trips/saved-friends-picker";
 import {
   cn,
   formatDateRange,
@@ -66,12 +68,7 @@ import type { SplitMethodType } from "@/lib/finance/engine";
 
 type TabKey = "expenses" | "balances" | "settlements" | "members" | "activity";
 type QuickFilterKey =
-  | "all"
-  | "mine"
-  | "paid_by_me"
-  | "excluded"
-  | "receipt"
-  | "flagged";
+  "all" | "mine" | "paid_by_me" | "excluded" | "receipt" | "flagged";
 
 export function TripDetailView({
   data,
@@ -84,7 +81,8 @@ export function TripDetailView({
 }) {
   const router = useRouter();
   const isOwner = data.trip.createdById === currentUserId;
-  const [prevInitialTab, setPrevInitialTab] = React.useState<TabKey>(initialTab);
+  const [prevInitialTab, setPrevInitialTab] =
+    React.useState<TabKey>(initialTab);
   const [activeTab, setActiveTab] = React.useState<TabKey>(initialTab);
   if (initialTab !== prevInitialTab) {
     setPrevInitialTab(initialTab);
@@ -167,6 +165,13 @@ export function TripDetailView({
 
   const { trip, ledger, expenses, settlements, activityLogs } = data;
   const activeMembers = ledger.balances.filter((b) => b.status === "ACTIVE");
+  const memberIds = React.useMemo(
+    () => new Set(ledger.balances.map((b) => b.userId)),
+    [ledger.balances],
+  );
+  const [pickingUsername, setPickingUsername] = React.useState<string | null>(
+    null,
+  );
   const balanceByUserId = new Map(ledger.balances.map((b) => [b.userId, b]));
   const myBalance = balanceByUserId.get(currentUserId)?.netBalanceMinor ?? 0;
 
@@ -246,6 +251,10 @@ export function TripDetailView({
 
   async function handleAddMember(e: React.FormEvent) {
     e.preventDefault();
+    await addMemberByUsername(friendUsername);
+  }
+
+  async function addMemberByUsername(username: string) {
     setMemberMsg(null);
     setCanOfferInvite(false);
     setAddingMember(true);
@@ -253,7 +262,7 @@ export function TripDetailView({
       const res = await fetch(`/api/trips/${trip.id}/members`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: friendUsername }),
+        body: JSON.stringify({ username }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -538,6 +547,11 @@ export function TripDetailView({
 
   async function handleShare() {
     const text = buildTripSummary(data);
+    const android = getAndroidFiles();
+    if (android) {
+      android.shareText(text);
+      return;
+    }
     // Phones get their own share sheet; everywhere else goes to WhatsApp
     if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
       try {
@@ -666,31 +680,37 @@ export function TripDetailView({
               <Button
                 size="lg"
                 variant="outline"
-                className="min-w-[calc(50%-0.25rem)] flex-1 sm:flex-initial"
+                className="flex-1 basis-0 max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:px-1 max-sm:py-2.5 max-sm:text-xs sm:flex-initial sm:basis-auto"
+                aria-label="Watch trip film"
                 onClick={() => setFilmOpen(true)}
               >
                 <Clapperboard className="h-5 w-5" aria-hidden="true" />
-                Watch trip film
+                <span className="sm:hidden">Film</span>
+                <span className="max-sm:hidden">Watch trip film</span>
               </Button>
             )}
             <Button
               size="lg"
               variant="outline"
-              className="min-w-[calc(50%-0.25rem)] flex-1 sm:flex-initial"
+              className="flex-1 basis-0 max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:px-1 max-sm:py-2.5 max-sm:text-xs sm:flex-initial sm:basis-auto"
+              aria-label="Export PDF"
               onClick={() => setExportOpen(true)}
             >
               <FileDown className="h-5 w-5" aria-hidden="true" />
-              Export PDF
+              <span className="sm:hidden">PDF</span>
+              <span className="max-sm:hidden">Export PDF</span>
             </Button>
             {isOwner && (
               <Button
                 size="lg"
                 variant="outline"
-                className="min-w-[calc(50%-0.25rem)] flex-1 sm:flex-initial"
+                className="flex-1 basis-0 max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:px-1 max-sm:py-2.5 max-sm:text-xs sm:flex-initial sm:basis-auto"
+                aria-label="Trip settings"
                 onClick={() => setSettingsOpen(true)}
               >
                 <Settings className="h-5 w-5" aria-hidden="true" />
-                Trip settings
+                <span className="sm:hidden">Settings</span>
+                <span className="max-sm:hidden">Trip settings</span>
               </Button>
             )}
             {!trip.isArchived && !trip.isLocked && (
@@ -716,7 +736,10 @@ export function TripDetailView({
       {trip.isLocked && !trip.isArchived && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm">
           <div className="flex items-center gap-2 font-semibold">
-            <Lock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <Lock
+              className="h-4 w-4 text-muted-foreground"
+              aria-hidden="true"
+            />
             <span>
               Expenses are locked for final settlement — Settle up remains open.
             </span>
@@ -745,14 +768,14 @@ export function TripDetailView({
                   : "Your balance"}
             </p>
             <p className="break-words text-4xl font-black leading-none tracking-tight tabular-nums min-[400px]:text-5xl sm:text-6xl">
-              {myBalance === 0
-                ? "Settled up"
-                : (
-                    <AnimatedMoney
-                      amountMinor={Math.abs(myBalance)}
-                      currency={trip.currency}
-                    />
-                  )}
+              {myBalance === 0 ? (
+                "Settled up"
+              ) : (
+                <AnimatedMoney
+                  amountMinor={Math.abs(myBalance)}
+                  currency={trip.currency}
+                />
+              )}
             </p>
           </div>
           <dl className="space-y-2 border-t-2 border-white/30 pt-5 text-lg md:border-l-2 md:border-t-0 md:pl-10 md:pt-0">
@@ -831,8 +854,8 @@ export function TripDetailView({
             <>
               {/* Search & Filter Toolbar */}
               <div className="space-y-3 rounded-2xl border border-border bg-card p-3.5 sm:p-4">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_11rem_11rem]">
-                  <div className="relative">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,1fr)_11rem_11rem]">
+                  <div className="relative col-span-2 sm:col-span-1">
                     <Search
                       className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                       aria-hidden="true"
@@ -849,7 +872,7 @@ export function TripDetailView({
                         type="button"
                         onClick={() => setSearchQuery("")}
                         aria-label="Clear search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-muted-foreground hover:text-foreground"
+                        className="absolute right-0.5 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -884,7 +907,7 @@ export function TripDetailView({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="-mx-3.5 flex items-center gap-1.5 overflow-x-auto px-3.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
                     {(
                       [
                         { id: "all", label: "All" },
@@ -909,7 +932,7 @@ export function TripDetailView({
                           aria-pressed={active}
                           onClick={() => setQuickFilter(pill.id)}
                           className={cn(
-                            "cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                            "h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors pointer-coarse:h-10",
                             active
                               ? "border-foreground bg-primary/25 text-foreground"
                               : "border-border bg-background text-muted-foreground hover:bg-muted",
@@ -954,7 +977,9 @@ export function TripDetailView({
                   expenses={filteredExpenses}
                   trip={trip}
                   currentUserId={currentUserId}
-                  canDelete={(exp) => isOwner || exp.createdBy.id === currentUserId}
+                  canDelete={(exp) =>
+                    isOwner || exp.createdBy.id === currentUserId
+                  }
                   readOnly={trip.isArchived || trip.isLocked}
                   onEdit={startEditing}
                   onDelete={handleDeleteExpense}
@@ -1139,11 +1164,7 @@ export function TripDetailView({
                     className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <Avatar
-                        name={h.name}
-                        avatarUrl={h.avatarUrl}
-                        size="sm"
-                      />
+                      <Avatar name={h.name} avatarUrl={h.avatarUrl} size="sm" />
                       <div className="min-w-0">
                         <p className="truncate font-semibold">
                           {h.userId === currentUserId ? "You" : h.name}
@@ -1388,6 +1409,19 @@ export function TripDetailView({
                   they create an account later.
                 </p>
               </form>
+
+              <div className="border-t border-border pt-4">
+                <SavedFriendsPicker
+                  mode="add"
+                  hiddenIds={memberIds}
+                  busyUsername={pickingUsername}
+                  onPick={async (f) => {
+                    setPickingUsername(f.username);
+                    await addMemberByUsername(f.username);
+                    setPickingUsername(null);
+                  }}
+                />
+              </div>
 
               <form
                 onSubmit={handleAddMember}

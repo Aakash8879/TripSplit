@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
+import { haptic } from "@/lib/haptics";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +57,9 @@ function SettleDialogInner({
   );
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (error) haptic("error");
+  }, [error]);
   const [idempotencyKey] = React.useState(() =>
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
@@ -98,6 +102,7 @@ function SettleDialogInner({
         setError(data.error || "Failed to record settlement");
         return;
       }
+      haptic("success");
       toast.success(
         canRequestConfirmation && requireConfirmation
           ? `Sent — waiting for ${target.toUser.name} to confirm`

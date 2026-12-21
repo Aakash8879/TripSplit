@@ -1,5 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
+import { blobToBase64, getAndroidFiles } from "@/lib/native-bridge";
 
 const GENERIC_ERROR = "Could not create the PDF. Please try again.";
 
@@ -32,10 +33,17 @@ export function usePdfDownload() {
       const fileName = /filename\*=UTF-8''([^;]+)/.exec(
         res.headers.get("Content-Disposition") ?? "",
       )?.[1];
-      saveFile(
-        await res.blob(),
-        fileName ? decodeURIComponent(fileName) : "hisab.pdf",
-      );
+      const blob = await res.blob();
+      const name = fileName ? decodeURIComponent(fileName) : "hisab.pdf";
+      // The Android app's WebView ignores web downloads, so the app saves it
+      const android = getAndroidFiles();
+      if (android) {
+        if (!android.savePdf(await blobToBase64(blob), name)) {
+          toast.error(GENERIC_ERROR);
+        }
+        return;
+      }
+      saveFile(blob, name);
       toast.success("PDF downloaded");
     } catch {
       toast.error("No connection. Check your internet and try again.");

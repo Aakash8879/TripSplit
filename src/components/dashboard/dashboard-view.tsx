@@ -77,24 +77,30 @@ export function DashboardView({
             </h2>
             <MoreLink href="/trips">All trips</MoreLink>
           </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Phones swipe through the trips instead of scrolling past each one */}
+          <ul className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-4 px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
             {trips.map((trip) => (
-              <TripMilestone key={trip.id} trip={trip} />
+              <li
+                key={trip.id}
+                className="w-[82%] max-w-80 shrink-0 snap-start sm:w-auto sm:max-w-none"
+              >
+                <TripMilestone trip={trip} />
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
 
       {hasExpenses && (
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-          <Card>
+          <Card className="max-xl:order-2">
             <CardHeader>
               <CardTitle>Latest expenses</CardTitle>
             </CardHeader>
             <CardContent className="px-2 pb-2">
               <ul>
                 {summary.recentExpenses.slice(0, 6).map((exp) => (
-                  <li key={exp.id}>
+                  <li key={exp.id} className="max-sm:nth-[n+5]:hidden">
                     <Link
                       href={`/trips/${exp.tripId}`}
                       className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
@@ -117,9 +123,10 @@ export function DashboardView({
             </CardContent>
           </Card>
 
-          <div className="space-y-6">
+          {/* On narrow screens: to settle first, then latest, then categories */}
+          <div className="space-y-6 max-xl:contents">
             {summary.outstandingTransfers.length > 0 && (
-              <Card>
+              <Card className="max-xl:order-1">
                 <CardHeader className="flex-row items-baseline justify-between">
                   <CardTitle>To settle</CardTitle>
                   <MoreLink href="/settlements">See all</MoreLink>
@@ -151,7 +158,7 @@ export function DashboardView({
             )}
 
             {spending && categories.length > 0 && (
-              <Card>
+              <Card className="max-xl:order-3">
                 <CardHeader>
                   <CardTitle>Where the money went</CardTitle>
                   <p className="text-sm tabular-nums text-muted-foreground">

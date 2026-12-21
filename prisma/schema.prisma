@@ -91,6 +91,8 @@ model User {
   notificationsReceived Notification[]      @relation("NotificationRecipient")
   notificationsActed    Notification[]      @relation("NotificationActor")
   pushSubscriptions     PushSubscription[]
+  savedFriends          Friend[]              @relation("FriendOwner")
+  savedBy               Friend[]              @relation("FriendSaved")
 }
 
 model Trip {
@@ -386,4 +388,19 @@ model PushSubscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A person's saved friends list, so they can add them to trips in one tap.
+/// One-way, like a phone contact: saving someone doesn't add you to theirs.
+model Friend {
+  id        String   @id @default(cuid())
+  ownerId   String
+  friendId  String
+  createdAt DateTime @default(now())
+
+  owner  User @relation("FriendOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  friend User @relation("FriendSaved", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, friendId])
+  @@index([friendId])
 }

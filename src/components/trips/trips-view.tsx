@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { TripMilestone } from "@/components/trips/trip-milestone";
+import { SavedFriendsPicker } from "@/components/trips/saved-friends-picker";
 import { usePdfDownload } from "@/components/trips/use-pdf-download";
 import { SUPPORTED_CURRENCIES } from "@/lib/fx";
 import { majorToMinor } from "@/lib/utils";
@@ -42,6 +43,17 @@ export function TripsView({
   const [budgetStr, setBudgetStr] = React.useState("");
   const [currency, setCurrency] = React.useState("INR");
   const [friendsInput, setFriendsInput] = React.useState("");
+  // Chips and the username box stay in sync through this one string
+  const pickedUsernames = React.useMemo(
+    () =>
+      new Set(
+        friendsInput
+          .split(/[,\s]+/)
+          .map((u) => u.trim().replace(/^@/, "").toLowerCase())
+          .filter(Boolean),
+      ),
+    [friendsInput],
+  );
   const [guestsInput, setGuestsInput] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -347,6 +359,17 @@ export function TripsView({
               an invite link.
             </p>
           </div>
+
+          <SavedFriendsPicker
+            mode="toggle"
+            selectedUsernames={pickedUsernames}
+            onPick={(f) => {
+              const next = new Set(pickedUsernames);
+              if (next.has(f.username)) next.delete(f.username);
+              else next.add(f.username);
+              setFriendsInput([...next].join(", "));
+            }}
+          />
 
           <div className="space-y-1.5">
             <Label htmlFor="trip-friends">

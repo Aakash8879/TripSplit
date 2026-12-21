@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { haptic } from "@/lib/haptics";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -404,6 +405,9 @@ function ExpenseFormFields({
       : `${Date.now()}-${Math.random()}`,
   );
   const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (error) haptic("error");
+  }, [error]);
   const [submitting, setSubmitting] = React.useState(false);
 
   const isForeignCurrency = expenseCurrency !== currency;
@@ -1096,6 +1100,7 @@ function ExpenseFormFields({
         createdAt: Date.now(),
       });
       toast.success("Saved offline — will sync automatically when online");
+      haptic("success");
       onSaved();
       if (onSuccess) {
         onSuccess(tripId);
@@ -1141,6 +1146,7 @@ function ExpenseFormFields({
       }
 
       toast.success(isEditing ? "Expense updated" : "Expense added");
+      haptic("success");
       onSaved();
       if (onSuccess) {
         onSuccess(tripId);
@@ -1231,7 +1237,7 @@ function ExpenseFormFields({
                     setConvertedAmountStr("");
                   }
                 }}
-                className="h-8 w-28 text-xs font-bold"
+                className="h-11 w-28 text-base font-bold pointer-fine:h-9 pointer-fine:text-sm"
               >
                 {SUPPORTED_CURRENCIES.map((c) => (
                   <option key={c} value={c}>

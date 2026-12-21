@@ -5,22 +5,33 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -31,6 +42,10 @@ public class MainActivity extends BridgeActivity {
     private static final String NOTIFICATION_CHANNEL_ID = "puthisab_alerts";
     private static final String EXTRA_NAV_PATH = "puthisab_nav_path";
     private static final int REQ_POST_NOTIFICATIONS = 1042;
+    private static final int MAX_EXPORT_BYTES = 20 * 1024 * 1024;
+    // Asks the page to close its top sheet; true when it did
+    private static final String CLOSE_SHEET_JS =
+        "(function(){try{return !!(window.__putHisabBack&&window.__putHisabBack());}catch(e){return false;}})()";
 
     private static final Set<String> PAYMENT_SCHEMES = new HashSet<>(
         Arrays.asList("upi", "tez", "phonepe", "paytmmp", "bhim")
@@ -41,11 +56,16 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         ensureNotificationChannel();
+        registerBackHandler();
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.getWebView().addJavascriptInterface(
                 new NotificationBridge(),
                 "PutHisabNotify"
+            );
+            this.bridge.getWebView().addJavascriptInterface(
+                new FileBridge(),
+                "PutHisabFiles"
             );
             this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                 @Override
@@ -104,6 +124,166 @@ public class MainActivity extends BridgeActivity {
                     null
                 )
             );
+        }
+    }
+
+    /**
+     * Back closes an open sheet first, then goes back a page, and only leaves
+     * the app from the first page.
+     */
+    private void registerBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = bridge != null ? bridge.getWebView() : null;
+                if (webView == null) {
+                    runDefaultBack(this);
+                    return;
+                }
+                webView.evaluateJavascript(CLOSE_SHEET_JS, value -> {
+                    if ("true".equals(value)) {
+                        return;
+                    }
+                    if (webView.canGoBack()) {
+                        webView.goBack();
+                    } else {
+                        runDefaultBack(this);
+                    }
+                });
+            }
+        });
+    }
+
+    private void runDefaultBack(OnBackPressedCallback callback) {
+        callback.setEnabled(false);
+        getOnBackPressedDispatcher().onBackPressed();
+        callback.setEnabled(true);
+    }
+
+    /** Keeps letters, numbers, spaces and . _ ( ) - so the name can't leave the folder. */
+    private static String safePdfName(String fileName) {
+        String name = fileName == null ? "" : fileName.replaceAll("[^\\p{L}\\p{N} ._()-]", "_").trim();
+        if (name.isEmpty() || name.startsWith(".")) {
+            name = "hisab" + name;
+        }
+        if (!name.toLowerCase().endsWith(".pdf")) {
+            name = name + ".pdf";
+        }
+        if (name.length() > 100) {
+            name = name.substring(0, 96) + ".pdf";
+        }
+        return name;
+    }
+
+    private File writeToCache(String name, byte[] bytes) throws IOException {
+        File dir = new File(getCacheDir(), "exports");
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("Could not create the exports folder");
+        }
+        File file = new File(dir, name);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(bytes);
+        }
+        return file;
+    }
+
+    /** Android 10+ can add files to Downloads without a storage permission. */
+    private boolean saveToDownloads(String name, byte[] bytes) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return false;
+        }
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) {
+            return false;
+        }
+        try (OutputStream out = resolver.openOutputStream(uri)) {
+            if (out == null) {
+                throw new IOException("No output stream");
+            }
+            out.write(bytes);
+        } catch (IOException | SecurityException e) {
+            resolver.delete(uri, null, null);
+            return false;
+        }
+        values.clear();
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        resolver.update(uri, values, null, null);
+        return true;
+    }
+
+    private void openPdf(Uri uri) {
+        Intent view = new Intent(Intent.ACTION_VIEW);
+        view.setDataAndType(uri, "application/pdf");
+        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(view);
+        } catch (ActivityNotFoundException e) {
+            // No PDF viewer; the file is still in Downloads
+        }
+    }
+
+    public class FileBridge {
+        @JavascriptInterface
+        public boolean savePdf(String base64, String fileName) {
+            if (base64 == null || base64.isEmpty()) {
+                return false;
+            }
+            byte[] bytes;
+            try {
+                bytes = Base64.decode(base64, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+            if (bytes.length == 0 || bytes.length > MAX_EXPORT_BYTES) {
+                return false;
+            }
+            String name = safePdfName(fileName);
+            Uri viewUri;
+            try {
+                File file = writeToCache(name, bytes);
+                viewUri = FileProvider.getUriForFile(
+                    MainActivity.this,
+                    getPackageName() + ".fileprovider",
+                    file
+                );
+            } catch (IOException | IllegalArgumentException e) {
+                return false;
+            }
+            final Uri openUri = viewUri;
+            final boolean saved = saveToDownloads(name, bytes);
+            runOnUiThread(() -> {
+                Toast.makeText(
+                    MainActivity.this,
+                    saved ? "Saved to Downloads" : "PDF ready",
+                    Toast.LENGTH_SHORT
+                ).show();
+                openPdf(openUri);
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean shareText(String text) {
+            if (text == null || text.isEmpty()) {
+                return false;
+            }
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(Intent.createChooser(send, "Share hisab"));
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "No app to share with.", Toast.LENGTH_SHORT).show();
+                }
+            });
+            return true;
         }
     }
 

@@ -115,7 +115,8 @@ export function ExpenseRoad({
                     key={exp.id}
                     className={cn(
                       "space-y-2.5 p-3.5 sm:px-4",
-                      exp.isFlagged && "border-l-4 border-l-warning bg-warning/5",
+                      exp.isFlagged &&
+                        "border-l-4 border-l-warning bg-warning/5",
                       !initialIds.has(exp.id) && "animate-drive-in",
                     )}
                   >
@@ -175,63 +176,74 @@ export function ExpenseRoad({
                           </span>
                         ) : null}
                       </div>
-                      <div className="-mr-2 flex items-center max-sm:w-full max-sm:justify-end max-sm:border-t max-sm:border-border/60 max-sm:pt-1.5">
+                      <div
+                        className={cn(
+                          "-mr-2 flex items-center",
+                          // Phones show only the arrow until the row is opened
+                          expanded &&
+                            "max-sm:w-full max-sm:justify-end max-sm:border-t max-sm:border-border/60 max-sm:pt-1.5",
+                        )}
+                      >
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`${expanded ? "Hide" : "Show"} breakdown for ${exp.title}`}
+                          title={expanded ? "Hide breakdown" : "Show breakdown"}
+                          onClick={() => toggleExpanded(exp.id)}
+                        >
+                          {expanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </Button>
+                        {exp.receiptUrl && onViewReceipt && (
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label={`${expanded ? "Hide" : "Show"} breakdown for ${exp.title}`}
-                            title={expanded ? "Hide breakdown" : "Show breakdown"}
-                            onClick={() => toggleExpanded(exp.id)}
+                            className={cn(!expanded && "max-sm:hidden")}
+                            aria-label={`View receipt for ${exp.title}`}
+                            title="View receipt"
+                            onClick={() => onViewReceipt(exp)}
                           >
-                            {expanded ? (
-                              <ChevronUp className="h-4 w-4" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4" />
-                            )}
+                            <ReceiptText className="h-4 w-4 text-sign" />
                           </Button>
-                          {exp.receiptUrl && onViewReceipt && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`View receipt for ${exp.title}`}
-                              title="View receipt"
-                              onClick={() => onViewReceipt(exp)}
-                            >
-                              <ReceiptText className="h-4 w-4 text-sign" />
-                            </Button>
-                          )}
-                          {!exp.isFlagged && onFlag && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Flag ${exp.title} for review`}
-                              title="Flag for review"
-                              onClick={() => onFlag(exp)}
-                            >
-                              <Flag className="h-4 w-4 text-muted-foreground" />
-                            </Button>
-                          )}
-                          {!readOnly && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Edit ${exp.title}`}
-                              onClick={() => onEdit(exp)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                          )}
-                          {!readOnly && allowDelete && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Delete ${exp.title}`}
-                              onClick={() => onDelete(exp.id)}
-                            >
-                              <Trash2 className="h-4 w-4 text-negative" />
-                            </Button>
-                          )}
-                        </div>
+                        )}
+                        {!exp.isFlagged && onFlag && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={cn(!expanded && "max-sm:hidden")}
+                            aria-label={`Flag ${exp.title} for review`}
+                            title="Flag for review"
+                            onClick={() => onFlag(exp)}
+                          >
+                            <Flag className="h-4 w-4 text-muted-foreground" />
+                          </Button>
+                        )}
+                        {!readOnly && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={cn(!expanded && "max-sm:hidden")}
+                            aria-label={`Edit ${exp.title}`}
+                            onClick={() => onEdit(exp)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {!readOnly && allowDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={cn(!expanded && "max-sm:hidden")}
+                            aria-label={`Delete ${exp.title}`}
+                            onClick={() => onDelete(exp.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-negative" />
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
                     {expanded && (

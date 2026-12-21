@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
+import { AndroidBackHandler } from "@/components/layout/android-back-handler";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -54,6 +55,7 @@ export default function RootLayout({
       <body className="min-h-full">
         {children}
         <Toaster />
+        <AndroidBackHandler />
       </body>
     </html>
   );
