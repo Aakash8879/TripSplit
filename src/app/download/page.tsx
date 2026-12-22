@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { Download, ShieldCheck, Smartphone } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { ShareAppLink } from "@/components/download/share-app-link";
+import { InstallAppButton } from "@/components/download/install-app-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Signboard } from "@/components/ui/signboard";
@@ -97,7 +98,7 @@ export default async function DownloadPage() {
         <Hero release={release} />
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Card>
+          <Card id="install-steps">
             <CardHeader>
               <CardTitle>
                 <span className="inline-flex items-center gap-2">
@@ -146,7 +147,7 @@ export default async function DownloadPage() {
           </Card>
 
           <div className="space-y-6">
-            <Card>
+            <Card id="install-steps">
               <CardHeader>
                 <CardTitle>On a computer?</CardTitle>
                 <p className="text-sm text-muted-foreground">
@@ -170,7 +171,7 @@ export default async function DownloadPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card id="install-steps">
               <CardHeader>
                 <CardTitle>On iPhone</CardTitle>
               </CardHeader>
@@ -222,21 +223,36 @@ function Hero({ release }: { release: AppRelease | null }) {
           )}
         </div>
         {release ? (
-          <Button
-            asChild
-            size="lg"
-            className="h-14 w-full px-7 text-lg sm:w-auto"
-          >
-            <a href={release.downloadUrl}>
-              <Download className="h-6 w-6" aria-hidden="true" />
-              Download APK
-            </a>
-          </Button>
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
+            <Button
+              asChild
+              size="lg"
+              className="h-14 w-full px-7 text-lg sm:w-auto"
+            >
+              <a href={release.downloadUrl}>
+                <Download className="h-6 w-6" aria-hidden="true" />
+                Download APK
+              </a>
+            </Button>
+            <InstallAppButton className="h-14 w-full px-6 text-base sm:w-auto" />
+          </div>
         ) : (
-          <p className="w-full rounded-xl bg-white/15 p-4 text-base font-semibold sm:w-auto sm:max-w-xs">
-            The Android download isn&apos;t ready yet. You can install it from
-            Chrome today, as shown below.
-          </p>
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto">
+            <InstallAppButton
+              label="Install mobile app"
+              className="h-14 w-full px-7 text-lg sm:w-auto"
+            />
+            <Button
+              asChild
+              size="lg"
+              className="h-12 w-full px-6 text-base sm:w-auto"
+            >
+              <a href="#install-steps">
+                <Download className="h-5 w-5" aria-hidden="true" />
+                See install steps
+              </a>
+            </Button>
+          </div>
         )}
       </div>
     </Signboard>

@@ -14,6 +14,7 @@ import {
   Loader2,
   QrCode,
   ChevronRight,
+  Download,
   UserRound,
 } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
@@ -29,7 +30,12 @@ import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { AppUpdatePrompt } from "@/components/layout/app-update";
-import { GetAppBanner } from "@/components/download/get-app-banner";
+import {
+  GetAppBanner,
+  MobileBrowserDownloadButton,
+  SidebarDownloadButton,
+  useShowBrowserAppDownload,
+} from "@/components/download/get-app-banner";
 import {
   NotificationBellButton,
   NotificationDialog,
@@ -142,6 +148,8 @@ export function AppShell({
           </ul>
         </nav>
 
+        <SidebarDownloadButton />
+
         <div className="space-y-2 px-4 py-4">
           <div className="flex items-center gap-2.5">
             <Link
@@ -182,6 +190,7 @@ export function AppShell({
           <BrandMark />
         </Link>
         <div className="flex shrink-0 items-center gap-1">
+          <MobileBrowserDownloadButton />
           <NotificationBellButton
             unreadCount={notifications.unreadCount}
             onClick={() => notifications.setOpen(true)}
@@ -376,6 +385,7 @@ function AccountSheet({
   onRecovery: () => void;
   onLogout: () => void;
 }) {
+  const showDownload = useShowBrowserAppDownload();
   const row =
     "flex min-h-14 w-full cursor-pointer items-center gap-3.5 rounded-xl px-3 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50";
   return (
@@ -404,6 +414,26 @@ function AccountSheet({
             />
           </Link>
         </li>
+        {showDownload && (
+          <li>
+            <Link href="/download" onClick={onClose} className={row}>
+              <Download
+                className="h-5 w-5 shrink-0 text-sign"
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold">Download mobile app</span>
+                <span className="block text-sm text-muted-foreground">
+                  Get Put Hisab for Android or iPhone
+                </span>
+              </span>
+              <ChevronRight
+                className="h-4 w-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </Link>
+          </li>
+        )}
         <li>
           <button type="button" onClick={onUpi} className={row}>
             <QrCode className="h-5 w-5 shrink-0 text-sign" aria-hidden="true" />

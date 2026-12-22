@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { authHref } from "@/components/auth/auth-href";
+import { AuthDownloadAppLink } from "@/components/download/get-app-banner";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import {
   focusFirstError,
@@ -149,6 +150,7 @@ function RegisterForm() {
           {loading ? "Creating account..." : "Create account"}
         </Button>
       </form>
+      <AuthDownloadAppLink />
     </AuthLayout>
   );
 }
