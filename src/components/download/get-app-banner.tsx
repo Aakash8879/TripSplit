@@ -6,7 +6,7 @@ import { Download, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isAndroidApp } from "@/lib/native-bridge";
 
-const DISMISS_KEY = "puthisab:get-app-dismissed";
+const DISMISS_KEY = "puthisab:get-app-banner-hidden-v2";
 const DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
 
 const subscribeNever = () => () => {};
@@ -152,5 +152,23 @@ export function AuthDownloadAppLink() {
         </Link>
       </Button>
     </div>
+  );
+}
+
+/** Compact Download mobile app button for page headers in browsers. */
+export function HeaderDownloadAppButton({
+  className,
+}: {
+  className?: string;
+}) {
+  const show = useShowBrowserAppDownload();
+  if (!show) return null;
+  return (
+    <Button asChild variant="outline" size="lg" className={className}>
+      <Link href="/download">
+        <Download className="h-4 w-4 text-sign" aria-hidden="true" />
+        Download app
+      </Link>
+    </Button>
   );
 }

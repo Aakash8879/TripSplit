@@ -26,6 +26,7 @@ import { UpiDialog } from "@/components/auth/upi-dialog";
 import { OfflineSyncBanner } from "@/components/layout/offline-sync-banner";
 import { Button } from "@/components/ui/button";
 import { loadPage } from "@/lib/load-page";
+import { useAppVersion } from "@/lib/app-version";
 import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
@@ -79,6 +80,7 @@ export function AppShell({
   const [upiOpen, setUpiOpen] = React.useState(false);
   const [accountOpen, setAccountOpen] = React.useState(false);
   const notifications = useNotificationCenter();
+  const version = useAppVersion();
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -172,7 +174,10 @@ export function AppShell({
               onClick={() => notifications.setOpen(true)}
             />
           </div>
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-white/55">
+              Put Hisab {version.label}
+            </span>
             <AccountButtons
               onUpi={() => setUpiOpen(true)}
               hasUpi={Boolean(user.upiId)}
@@ -386,6 +391,7 @@ function AccountSheet({
   onLogout: () => void;
 }) {
   const showDownload = useShowBrowserAppDownload();
+  const version = useAppVersion();
   const row =
     "flex min-h-14 w-full cursor-pointer items-center gap-3.5 rounded-xl px-3 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50";
   return (
@@ -486,6 +492,9 @@ function AccountSheet({
           </button>
         </li>
       </ul>
+      <p className="mt-3 text-center text-xs font-medium text-muted-foreground">
+        Put Hisab · {version.label}
+      </p>
     </Dialog>
   );
 }

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { AuthDownloadAppLink } from "@/components/download/get-app-banner";
 import { Button } from "@/components/ui/button";
 import { Milestone } from "@/components/trips/milestone";
 import { formatDateRange } from "@/lib/utils";
@@ -87,6 +88,7 @@ export function AcceptInviteCard({
               ? `Join & claim ${claimGuestName}'s hisab`
               : "Join trip"}
           </Button>
+          <AuthDownloadAppLink />
         </div>
       </Milestone>
       <div

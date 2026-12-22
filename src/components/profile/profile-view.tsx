@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronRight,
+  Download,
   KeyRound,
   LogOut,
   QrCode,
@@ -25,7 +26,7 @@ import { Signboard } from "@/components/ui/signboard";
 import type { AuthenticatedUser } from "@/lib/auth";
 import { haptic } from "@/lib/haptics";
 import { loadPage } from "@/lib/load-page";
-import { getAndroidApp, isAndroidApp } from "@/lib/native-bridge";
+import { useAppVersion } from "@/lib/app-version";
 import { CHECK_UPDATE_EVENT } from "@/components/layout/app-update";
 import type { FriendSummary, FriendsOverview } from "@/lib/services/friends";
 
@@ -166,8 +167,11 @@ export function ProfileView({
             </CardHeader>
             <CardContent className="flex flex-col gap-2 sm:flex-row">
               <ShareAppLink className="flex-1" />
-              <Button asChild variant="ghost" size="lg" className="flex-1">
-                <Link href="/download">See the download page</Link>
+              <Button asChild variant="outline" size="lg" className="flex-1">
+                <Link href="/download">
+                  <Download className="h-4 w-4 text-sign" aria-hidden="true" />
+                  Download mobile app
+                </Link>
               </Button>
             </CardContent>
           </Card>
@@ -498,23 +502,27 @@ function FriendsCard({
   );
 }
 
-const subscribeNever = () => () => {};
-
-/** Only in the Android app: its version and a button to check for updates. */
+/** Shows current app/web version and checks for updates (APK) or opens /download (browser). */
 function AppVersionRow() {
-  const inApp = React.useSyncExternalStore(
-    subscribeNever,
-    isAndroidApp,
-    () => false,
-  );
-  if (!inApp) return null;
-  const name = getAndroidApp()?.getVersionName();
+  const router = useRouter();
+  const version = useAppVersion();
+
   return (
     <SettingRow
       icon={<Smartphone className="h-5 w-5" aria-hidden="true" />}
-      title="Check for app updates"
-      detail={name ? `You have version ${name}` : "You have an older version"}
-      onClick={() => window.dispatchEvent(new Event(CHECK_UPDATE_EVENT))}
+      title={version.isNativeApp ? "App version & updates" : "App version"}
+      detail={
+        version.isNativeApp
+          ? `${version.label} · Tap to check for updates`
+          : `${version.label} · Tap to get mobile app`
+      }
+      onClick={() => {
+        if (version.isNativeApp) {
+          window.dispatchEvent(new Event(CHECK_UPDATE_EVENT));
+        } else {
+          router.push("/download");
+        }
+      }}
     />
   );
 }

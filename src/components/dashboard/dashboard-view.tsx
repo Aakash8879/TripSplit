@@ -14,6 +14,7 @@ import { TripMilestone } from "@/components/trips/trip-milestone";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CategoryIcon } from "@/components/ui/category-icon";
+import { HeaderDownloadAppButton } from "@/components/download/get-app-banner";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatMinorCurrency, formatShortDate } from "@/lib/utils";
 import type { UserDashboardSummary } from "@/lib/services/trip-ledger";
@@ -49,14 +50,17 @@ export function DashboardView({
         <PageHeader
           title={`Hi, ${userName.split(" ")[0]}`}
           action={
-            summary.activeTripsCount > 0 && (
-              <Button asChild size="lg" className="max-lg:hidden">
-                <Link href="/expenses/new">
-                  <Plus className="h-5 w-5" aria-hidden="true" />
-                  Add expense
-                </Link>
-              </Button>
-            )
+            <div className="flex flex-wrap items-center gap-2.5">
+              <HeaderDownloadAppButton />
+              {summary.activeTripsCount > 0 && (
+                <Button asChild size="lg" className="max-lg:hidden">
+                  <Link href="/expenses/new">
+                    <Plus className="h-5 w-5" aria-hidden="true" />
+                    Add expense
+                  </Link>
+                </Button>
+              )}
+            </div>
           }
         />
         <BalanceSign

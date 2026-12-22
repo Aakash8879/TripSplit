@@ -216,11 +216,9 @@ function Hero({ release }: { release: AppRelease | null }) {
             Split trip bills with friends, settle up by UPI, and get a ping when
             someone adds an expense.
           </p>
-          {details.length > 0 && (
-            <p className="mt-3 text-sm font-semibold text-white/85">
-              {details.join(" · ")}
-            </p>
-          )}
+          <p className="mt-3 text-sm font-semibold text-white/85">
+            {details.length > 0 ? details.join(" · ") : "Web & Mobile v1.0.0"}
+          </p>
         </div>
         {release ? (
           <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
