@@ -58,7 +58,7 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{if(navigator.webdriver)return;if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;if(!sessionStorage.getItem('puthisab:launch_seen')){document.documentElement.dataset.launch='play';}}catch(e){}})();",
+              "(function(){try{if(navigator.webdriver||window.PutHisabApp||window.PutHisabNotify)return;if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;if(!sessionStorage.getItem('puthisab:launch_seen')){document.documentElement.dataset.launch='play';}}catch(e){}})();",
           }}
         />
         <AppLaunchIntro />

@@ -15,13 +15,18 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -58,6 +63,11 @@ public class MainActivity extends BridgeActivity {
     private static final String APK_MIME = "application/vnd.android.package-archive";
 
     private volatile long updateDownloadId = -1;
+    private WebView launchOverlay;
+    private boolean mainPageReady = false;
+    private boolean minAnimElapsed = false;
+    private boolean launchDismissed = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final BroadcastReceiver updateDownloadReceiver = new BroadcastReceiver() {
         @Override
@@ -87,6 +97,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        attachLaunchOverlay();
         ensureNotificationChannel();
         registerBackHandler();
         ContextCompat.registerReceiver(
@@ -144,8 +155,79 @@ public class MainActivity extends BridgeActivity {
 
                     return super.shouldOverrideUrlLoading(view, request);
                 }
+
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    mainPageReady = true;
+                    maybeDismissLaunchOverlay();
+                }
             });
         }
+    }
+
+    private void attachLaunchOverlay() {
+        ViewGroup root = findViewById(android.R.id.content);
+        if (root == null) {
+            return;
+        }
+        WebView overlay = new WebView(this);
+        overlay.setBackgroundColor(Color.parseColor("#046A4A"));
+        overlay.setVerticalScrollBarEnabled(false);
+        overlay.setHorizontalScrollBarEnabled(false);
+        overlay.getSettings().setJavaScriptEnabled(false);
+        overlay.setOnClickListener(v -> {
+            if (mainPageReady) {
+                dismissLaunchOverlayNow();
+            }
+        });
+        overlay.loadUrl("file:///android_asset/public/launch.html");
+
+        root.addView(
+            overlay,
+            new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        );
+        this.launchOverlay = overlay;
+
+        mainHandler.postDelayed(() -> {
+            minAnimElapsed = true;
+            maybeDismissLaunchOverlay();
+        }, 1600L);
+        mainHandler.postDelayed(this::dismissLaunchOverlayNow, 6500L);
+    }
+
+    private void maybeDismissLaunchOverlay() {
+        if (mainPageReady && minAnimElapsed) {
+            dismissLaunchOverlayNow();
+        }
+    }
+
+    private void dismissLaunchOverlayNow() {
+        if (launchDismissed) {
+            return;
+        }
+        launchDismissed = true;
+        final WebView overlay = this.launchOverlay;
+        if (overlay == null) {
+            return;
+        }
+        overlay.animate()
+            .alpha(0f)
+            .setDuration(280L)
+            .withEndAction(() -> {
+                ViewParent parent = overlay.getParent();
+                if (parent instanceof ViewGroup) {
+                    ((ViewGroup) parent).removeView(overlay);
+                }
+                overlay.destroy();
+                if (this.launchOverlay == overlay) {
+                    this.launchOverlay = null;
+                }
+            })
+            .start();
     }
 
     @Override
@@ -171,6 +253,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+        if (this.launchOverlay != null) {
+            this.launchOverlay.destroy();
+            this.launchOverlay = null;
+        }
         try {
             unregisterReceiver(updateDownloadReceiver);
         } catch (IllegalArgumentException ignored) {
