@@ -11,6 +11,30 @@ import { AuthSkeleton } from "@/components/layout/page-skeletons";
 import { Button } from "@/components/ui/button";
 import { loadPage } from "@/lib/load-page";
 import { sanitizeRedirectPath } from "@/lib/validation";
+import { isAndroidApp } from "@/lib/native-bridge";
+
+const subscribeNever = () => () => {};
+
+/** Hidden inside the Android app, where it would point at itself. */
+function GetAndroidAppLink() {
+  const inApp = React.useSyncExternalStore(
+    subscribeNever,
+    isAndroidApp,
+    () => false,
+  );
+  if (inApp) return null;
+  return (
+    <p className="mt-8 border-t border-border pt-5 text-center text-sm text-muted-foreground">
+      On Android?{" "}
+      <Link
+        href="/download"
+        className="font-bold text-sign underline-offset-4 hover:underline"
+      >
+        Get the app
+      </Link>
+    </p>
+  );
+}
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -97,6 +121,7 @@ function LoginForm() {
           {loading ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+      <GetAndroidAppLink />
     </AuthLayout>
   );
 }

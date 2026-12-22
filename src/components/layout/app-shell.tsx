@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { AppUpdatePrompt } from "@/components/layout/app-update";
+import { GetAppBanner } from "@/components/download/get-app-banner";
 import {
   NotificationBellButton,
   NotificationDialog,
@@ -207,6 +208,7 @@ export function AppShell({
         className="min-w-0 flex-1 pb-[calc(6.5rem+env(safe-area-inset-bottom))] short:pb-20 lg:pb-12 lg:pl-60"
       >
         <div className="mx-auto max-w-6xl 2xl:max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+          <GetAppBanner />
           <OfflineSyncBanner />
           {!user.hasRecoveryCode && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-primary/15 px-4 py-3">

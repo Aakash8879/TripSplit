@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { AndroidBackHandler } from "@/components/layout/android-back-handler";
+import { AppLaunchIntro } from "@/components/layout/app-launch-intro";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -50,9 +51,17 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${overpass.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{if(navigator.webdriver)return;if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;if(!sessionStorage.getItem('puthisab:launch_seen')){document.documentElement.dataset.launch='play';}}catch(e){}})();",
+          }}
+        />
+        <AppLaunchIntro />
         {children}
         <Toaster />
         <AndroidBackHandler />

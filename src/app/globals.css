@@ -188,11 +188,97 @@ h3 {
   animation: signIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Cold-open animated highway launch screen */
+html[data-launch="play"] #app-launch-intro {
+  display: flex;
+  opacity: 1;
+}
+
+html[data-launch="fade"] #app-launch-intro {
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes laneScroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-68px);
+  }
+}
+
+.animate-lane-scroll {
+  animation: laneScroll 0.35s linear infinite;
+}
+
+@keyframes carBounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.animate-car-bounce {
+  animation: carBounce 0.42s ease-in-out infinite;
+}
+
+@keyframes milestonePass {
+  from {
+    transform: translateX(108vw);
+  }
+  to {
+    transform: translateX(-18vw);
+  }
+}
+
+.animate-milestone-pass {
+  animation: milestonePass 1.5s linear infinite;
+}
+
+@keyframes launchBar {
+  from {
+    width: 8%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.animate-launch-bar {
+  animation: launchBar 1.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes launchSign {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-launch-sign {
+  animation: launchSign 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-drive-past,
   .animate-drive-in,
   .animate-sign-in,
-  .animate-dialog-in {
+  .animate-dialog-in,
+  .animate-lane-scroll,
+  .animate-car-bounce,
+  .animate-milestone-pass,
+  .animate-launch-bar,
+  .animate-launch-sign {
     animation: none;
   }
 }

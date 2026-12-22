@@ -13,6 +13,8 @@ export interface AppRelease {
   versionCode: number;
   versionName: string;
   downloadUrl: string;
+  /** APK size in bytes, when GitHub reports it. */
+  sizeBytes: number | null;
   publishedAt: string;
   notes: string;
 }
@@ -48,7 +50,9 @@ export function parseRelease(
 
   const assets = Array.isArray(raw.assets) ? raw.assets : [];
   const apk = assets.find(
-    (a: unknown): a is { name: string; browser_download_url: string } =>
+    (
+      a: unknown,
+    ): a is { name: string; browser_download_url: string; size?: unknown } =>
       typeof a === "object" &&
       a !== null &&
       (a as { name?: unknown }).name === APK_ASSET_NAME &&
@@ -70,6 +74,7 @@ export function parseRelease(
         ? raw.name.trim()
         : `Version ${versionCode}`,
     downloadUrl: apk.browser_download_url,
+    sizeBytes: typeof apk.size === "number" && apk.size > 0 ? apk.size : null,
     publishedAt: typeof raw.published_at === "string" ? raw.published_at : "",
     notes: notes.length > MAX_NOTES ? `${notes.slice(0, MAX_NOTES)}…` : notes,
   };

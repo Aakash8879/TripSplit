@@ -21,10 +21,14 @@ export async function getLatestAppRelease(): Promise<AppRelease | null> {
   }
 
   try {
-    const res = await fetch(
-      `https://api.github.com/repos/${APP_RELEASE_REPO}/releases?per_page=20`,
-      { headers, signal: AbortSignal.timeout(8000) },
-    );
+    // APP_RELEASES_API_URL: optional mirror of the GitHub releases list (also used by tests)
+    const url =
+      process.env.APP_RELEASES_API_URL?.trim() ||
+      `https://api.github.com/repos/${APP_RELEASE_REPO}/releases?per_page=20`;
+    const res = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(8000),
+    });
     if (!res.ok) return null;
     return pickLatestRelease(await res.json());
   } catch {

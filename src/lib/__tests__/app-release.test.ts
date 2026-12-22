@@ -8,6 +8,7 @@ import {
 const REPO = "owner/app";
 const asset = (code: number, name = "PutHisab.apk") => ({
   name,
+  size: 7340032,
   browser_download_url: `https://github.com/${REPO}/releases/download/android-${code}/${name}`,
 });
 const release = (code: number, extra: Record<string, unknown> = {}) => ({
@@ -25,6 +26,7 @@ describe("parseRelease", () => {
       versionCode: 12,
       versionName: "Put Hisab 1.0.12",
       downloadUrl: `https://github.com/${REPO}/releases/download/android-12/PutHisab.apk`,
+      sizeBytes: 7340032,
       publishedAt: "2026-12-21T10:00:00Z",
       notes: "Fixes",
     });

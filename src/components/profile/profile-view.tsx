@@ -12,6 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import Link from "next/link";
+import { ShareAppLink } from "@/components/download/share-app-link";
 import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
 import { UpiDialog } from "@/components/auth/upi-dialog";
 import { Avatar } from "@/components/ui/avatar";
@@ -151,6 +153,22 @@ export function ProfileView({
                 }
                 onClick={() => setRecoveryOpen(true)}
               />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Bring your friends</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Send them the app link. It has the download and simple install
+                steps.
+              </p>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2 sm:flex-row">
+              <ShareAppLink className="flex-1" />
+              <Button asChild variant="ghost" size="lg" className="flex-1">
+                <Link href="/download">See the download page</Link>
+              </Button>
             </CardContent>
           </Card>
 

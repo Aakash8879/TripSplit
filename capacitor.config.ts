@@ -20,7 +20,7 @@ const config: CapacitorConfig = {
     errorPath: "index.html",
   },
   android: {
-    backgroundColor: "#222926",
+    backgroundColor: "#046A4A",
     allowMixedContent: false,
   },
 };
