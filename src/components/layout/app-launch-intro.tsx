@@ -2,12 +2,15 @@
 
 import * as React from "react";
 import { Car } from "@/components/brand/car";
-import { MilestoneIcon } from "@/components/brand/brand-mark";
+import {
+  MilestoneIcon,
+  PutHisabEmblem,
+} from "@/components/brand/brand-mark";
 
 /**
- * Animated highway launch sequence shown on cold app open (APK, PWA, or fresh browser tab).
- * Visibility is controlled via `html[data-launch]` attributes set before first paint in
- * RootLayout so there is zero flash and zero SSR hydration mismatch.
+ * Choreographed mobile icon-opening launch animation shown on cold app open:
+ * opens seamlessly from the Put Hisab emerald gantry icon, traces its border
+ * and ₹ strokes, rolls the yellow car across the split highway, and lifts into the app.
  */
 export function AppLaunchIntro() {
   const dismiss = React.useCallback(() => {
@@ -30,7 +33,7 @@ export function AppLaunchIntro() {
     const root = document.documentElement;
     if (root.dataset.launch !== "play") return;
 
-    const timer = window.setTimeout(dismiss, 1450);
+    const timer = window.setTimeout(dismiss, 1780);
     return () => window.clearTimeout(timer);
   }, [dismiss]);
 
@@ -39,12 +42,12 @@ export function AppLaunchIntro() {
       id="app-launch-intro"
       role="presentation"
       onClick={dismiss}
-      className="fixed inset-0 z-[100] hidden flex-col justify-between overflow-hidden bg-gradient-to-b from-[#046A4A] via-[#035239] to-[#1D2522] pt-[env(safe-area-inset-top)] text-white select-none"
+      className="fixed inset-0 z-[100] hidden flex-col justify-between overflow-hidden bg-gradient-to-b from-[#057854] via-[#046A4A] to-[#1D2522] pt-[env(safe-area-inset-top)] text-white select-none"
     >
-      {/* Subtle highway horizon glow */}
+      {/* Subtle amber highway horizon glow behind the icon */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-1/4 mx-auto h-64 w-64 rounded-full bg-[#FFC629]/12 blur-3xl"
+        className="pointer-events-none absolute inset-x-0 top-1/4 mx-auto h-72 w-72 rounded-full bg-[#FFC629]/14 blur-3xl"
       />
 
       {/* Top tap-to-skip hint */}
@@ -61,32 +64,31 @@ export function AppLaunchIntro() {
         </button>
       </div>
 
-      {/* Centered Option A Highway Sign + Milestone */}
+      {/* Centered Animated Mobile Icon -> Wordmark Reveal */}
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 text-center">
         <div className="animate-launch-sign flex flex-col items-center">
-          <div className="flex h-24 w-24 items-center justify-center rounded-3xl border-[3px] border-white/95 bg-[#046A4A] shadow-2xl">
-            <MilestoneIcon className="h-16" />
+          <div className="rounded-[1.75rem] shadow-[0_22px_50px_rgba(0,0,0,0.34)] ring-1 ring-white/20">
+            <PutHisabEmblem animated className="h-28 w-28 sm:h-32 sm:w-32" />
           </div>
-          <h1 className="mt-5 text-4xl font-black tracking-tight text-white">
+          <h1 className="animate-launch-wordmark mt-5 text-4xl font-black text-white">
             Put Hisab
           </h1>
-          <p className="mt-1.5 text-sm font-medium text-white/80">
-            Group trip bills, sorted on the road
+          <p className="mt-1.5 text-sm font-medium text-white/82">
+            Every trip rupee, split cleanly
           </p>
 
-          {/* Filling highway amber progress pill */}
+          {/* Filling highway amber progress bar */}
           <div className="mt-6 h-1.5 w-44 overflow-hidden rounded-full bg-white/20">
             <div className="animate-launch-bar h-full rounded-full bg-[#FFC629]" />
           </div>
         </div>
       </div>
 
-      {/* Animated highway road with passing milestones and rolling Put Hisab car */}
+      {/* Animated highway road with passing milestones and spinning-wheel Car */}
       <div
         aria-hidden="true"
-        className="relative z-10 pb-[env(safe-area-inset-bottom)] bg-[#222926]"
+        className="relative z-10 bg-[#222926] pb-[env(safe-area-inset-bottom)]"
       >
-        {/* Distant hills ridge */}
         <svg
           viewBox="0 0 800 54"
           preserveAspectRatio="none"
@@ -99,20 +101,17 @@ export function AppLaunchIntro() {
         </svg>
 
         <div className="relative flex h-24 items-center overflow-hidden bg-[#222926]">
-          {/* Scrolling dashed road centerline */}
           <div className="animate-lane-scroll flex w-[200%] shrink-0 items-center">
             <div className="lane-x h-1.5 w-full text-white/80" />
           </div>
 
-          {/* Roadside yellow milestone passing by */}
           <div className="animate-milestone-pass pointer-events-none absolute top-2 left-0 w-5 opacity-95">
             <MilestoneIcon className="h-7" />
           </div>
 
-          {/* Bouncing yellow Put Hisab car */}
           <div className="pointer-events-none absolute bottom-5 left-1/2 w-28 -translate-x-1/2 sm:w-32">
             <div className="animate-car-bounce">
-              <Car />
+              <Car spinning />
             </div>
           </div>
         </div>

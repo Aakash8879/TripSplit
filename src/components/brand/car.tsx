@@ -1,5 +1,11 @@
-/** Side view of the little yellow car, shared by the sign-in scene and the trip film. */
-export function Car({ wheelAngle = 0 }: { wheelAngle?: number }) {
+/** Side view of the little yellow car, shared by the sign-in scene, launch reel, and trip film. */
+export function Car({
+  wheelAngle = 0,
+  spinning = false,
+}: {
+  wheelAngle?: number;
+  spinning?: boolean;
+}) {
   return (
     <svg viewBox="0 0 140 72" width="100%" aria-hidden="true">
       <rect x="44" y="3" width="42" height="10" rx="3" fill="#8a5a34" />
@@ -14,13 +20,18 @@ export function Car({ wheelAngle = 0 }: { wheelAngle?: number }) {
       <rect x="6" y="39" width="5" height="7" rx="1.5" fill="#bd3119" />
       {[34, 106].map((cx) => (
         <g key={cx} transform={`rotate(${wheelAngle} ${cx} 57)`}>
-          <circle cx={cx} cy="57" r="13" fill="#18201c" />
-          <circle cx={cx} cy="57" r="6" fill="#dbe0d8" />
-          <path
-            d={`M${cx - 6} 57h12M${cx} 51v12`}
-            stroke="#18201c"
-            strokeWidth="1.6"
-          />
+          <g
+            className={spinning ? "animate-wheel-spin" : undefined}
+            style={spinning ? { transformOrigin: `${cx}px 57px` } : undefined}
+          >
+            <circle cx={cx} cy="57" r="13" fill="#18201c" />
+            <circle cx={cx} cy="57" r="6" fill="#dbe0d8" />
+            <path
+              d={`M${cx - 6} 57h12M${cx} 51v12`}
+              stroke="#18201c"
+              strokeWidth="1.6"
+            />
+          </g>
         </g>
       ))}
     </svg>

@@ -18,28 +18,54 @@ function findBrowserExecutable() {
 
 const iconSvg = fs.readFileSync(path.resolve("src/app/icon.svg"), "utf8");
 
-// Transparent adaptive-icon foreground sitting over #046A4A background
+// Transparent adaptive-icon foreground framed inside the Android 66dp safe circle over #046A4A
 const adaptiveForegroundSvg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <clipPath id="fgInner">
+      <rect x="20" y="20" width="68" height="68" rx="14" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#fgInner)">
+    <path d="M20 73.5h68V88H20z" fill="#1B2320" />
+    <path d="M29 88l15-14.5h20L79 88z" fill="#242D2A" />
+    <rect x="52.4" y="76" width="3.2" height="4.2" rx="1.2" fill="#FFC629" />
+    <rect x="52.4" y="82" width="3.2" height="4.5" rx="1.2" fill="#FFC629" />
+  </g>
   <rect
-    x="18"
-    y="18"
-    width="72"
-    height="72"
-    rx="15"
+    x="20"
+    y="20"
+    width="68"
+    height="68"
+    rx="14"
     fill="none"
     stroke="#FFFFFF"
     stroke-width="3"
-    stroke-opacity="0.95"
+    stroke-opacity="0.96"
   />
-  <path d="M36 81V50a18 18 0 0 1 36 0v31z" fill="#FFFFFF" />
-  <path d="M36 51.5v-1.5a18 18 0 0 1 36 0v1.5z" fill="#FFC629" />
-  <path d="M36 77.5h36V81H36z" fill="#18201C" fill-opacity="0.12" />
+  <circle cx="26.8" cy="26.8" r="1.4" fill="#FFFFFF" fill-opacity="0.72" />
+  <circle cx="81.2" cy="26.8" r="1.4" fill="#FFFFFF" fill-opacity="0.72" />
   <path
-    d="M45.5 56.2h17M45.5 61.4h17M45.5 56.2h5.5a5.1 5.1 0 0 1 0 10.2h-5.5l10.6 7.8"
+    d="M37.5 75V46.5a16.5 16.5 0 0 1 33 0V75z"
+    fill="#023626"
+    fill-opacity="0.42"
+    transform="translate(0 1.8)"
+  />
+  <path d="M37.5 74.5V46a16.5 16.5 0 0 1 33 0v28.5z" fill="#FFFFFF" />
+  <path d="M37.5 48V46a16.5 16.5 0 0 1 33 0v2z" fill="#FFC629" />
+  <path
+    d="M41.6 42a13.8 13.8 0 0 1 24.8 0"
+    fill="none"
+    stroke="#FFE380"
+    stroke-width="1.6"
+    stroke-linecap="round"
+  />
+  <path d="M37.5 71.5h33v3h-33z" fill="#18201C" fill-opacity="0.1" />
+  <path
+    d="M46.4 52.8h15.2M46.4 57.6h15.2M46.4 52.8h4.8a4.8 4.8 0 0 1 0 9.6h-4.8l9.8 7.1"
     fill="none"
     stroke="#18201C"
-    stroke-width="3.6"
+    stroke-width="3.5"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
@@ -79,21 +105,21 @@ async function renderForeground(page, size, outPath) {
 
 async function renderSplash(page, width, height, outPath) {
   const minDim = Math.min(width, height);
-  const logoSize = Math.round(minDim * 0.23);
-  const roadHeight = Math.max(48, Math.round(height * 0.1));
+  const logoSize = Math.round(minDim * 0.25);
+  const roadHeight = Math.max(52, Math.round(height * 0.1));
   await page.setViewportSize({ width, height });
   await page.setContent(`
     <!doctype html>
     <html>
-      <body style="margin:0;width:${width}px;height:${height}px;background:linear-gradient(180deg,#046A4A 0%,#03533A 68%,#1E2A25 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;">
-        <div style="display:flex;flex-direction:column;align-items:center;gap:${Math.round(logoSize * 0.22)}px;margin-bottom:${Math.round(roadHeight * 0.5)}px;">
-          <div style="border-radius:${Math.round(logoSize * 0.22)}px;box-shadow:0 16px 40px rgba(0,0,0,0.28);">
+      <body style="margin:0;width:${width}px;height:${height}px;background:linear-gradient(180deg,#057854 0%,#046A4A 48%,#034B34 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:${Math.round(logoSize * 0.22)}px;margin-bottom:${Math.round(roadHeight * 0.45)}px;">
+          <div style="border-radius:${Math.round(logoSize * 0.24)}px;box-shadow:0 18px 42px rgba(0,0,0,0.3);">
             ${iconSvg.replace("<svg ", `<svg width="${logoSize}" height="${logoSize}" `)}
           </div>
-          <div style="color:#FFFFFF;font-weight:900;font-size:${Math.round(logoSize * 0.27)}px;letter-spacing:-0.025em;">Put Hisab</div>
+          <div style="color:#FFFFFF;font-weight:900;font-size:${Math.round(logoSize * 0.26)}px;letter-spacing:-0.025em;">Put Hisab</div>
         </div>
         <div style="position:absolute;left:0;right:0;bottom:0;height:${roadHeight}px;background:#222926;display:flex;align-items:center;">
-          <div style="width:100%;height:${Math.max(4, Math.round(roadHeight * 0.08))}px;background:repeating-linear-gradient(to right,rgba(255,255,255,0.8) 0 24px,transparent 24px 46px);"></div>
+          <div style="width:100%;height:${Math.max(4, Math.round(roadHeight * 0.08))}px;background:repeating-linear-gradient(to right,rgba(255,255,255,0.82) 0 24px,transparent 24px 46px);"></div>
         </div>
       </body>
     </html>
@@ -160,7 +186,7 @@ async function main() {
       );
     }
 
-    console.log("Generated Option A Highway Sign + Milestone PWA and Android assets!");
+    console.log("Generated Split-Lane Gantry Milestone icons & splash screens!");
   } finally {
     await browser.close();
   }

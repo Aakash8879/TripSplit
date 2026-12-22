@@ -92,7 +92,7 @@ function RoadScene() {
       >
         <div className="lane-x h-1 w-full text-white/85 lg:h-1.5" />
         <div className="animate-drive-past absolute bottom-5 left-0 w-20 motion-reduce:left-[60%] lg:bottom-14 lg:w-36">
-          <Car />
+          <Car spinning />
         </div>
       </div>
     </aside>
