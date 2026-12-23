@@ -25,6 +25,8 @@ import { CategoryIcon } from "@/components/ui/category-icon";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EXPENSE_CATEGORIES } from "@/lib/categories";
+import { guessCategory } from "@/lib/category-guess";
+import { rememberLastTrip } from "@/lib/last-trip";
 import {
   computeFxRateMicros,
   convertMinorWithFxRate,
@@ -409,6 +411,39 @@ function ExpenseFormFields({
     if (error) haptic("error");
   }, [error]);
   const [submitting, setSubmitting] = React.useState(false);
+  // Quick add: the category follows the title ("Petrol" -> Fuel) until you pick one
+  const [categoryPicked, setCategoryPicked] = React.useState(isEditing);
+  const [showNotes, setShowNotes] = React.useState(
+    () => isEditing || Boolean(initialExpense?.description),
+  );
+
+  function handleTitleChange(value: string) {
+    setTitle(value);
+    if (categoryPicked) return;
+    const guess = guessCategory(value);
+    if (guess) setCategory(guess);
+  }
+
+  /** After a new expense: remember the trip and offer to add the next one. */
+  function announceSaved(message: string) {
+    if (isEditing) {
+      toast.success(message);
+      return;
+    }
+    rememberLastTrip(tripId);
+    toast.success(
+      message,
+      onSuccess
+        ? undefined
+        : {
+            action: {
+              label: "Add another",
+              onClick: () =>
+                router.push(`/expenses/new?tripId=${encodeURIComponent(tripId)}`),
+            },
+          },
+    );
+  }
 
   const isForeignCurrency = expenseCurrency !== currency;
 
@@ -1099,7 +1134,7 @@ function ExpenseFormFields({
         receiptBlob: pendingReceiptBlob,
         createdAt: Date.now(),
       });
-      toast.success("Saved offline — will sync automatically when online");
+      announceSaved("Saved offline — will sync automatically when online");
       haptic("success");
       onSaved();
       if (onSuccess) {
@@ -1145,7 +1180,7 @@ function ExpenseFormFields({
         ).catch(() => null);
       }
 
-      toast.success(isEditing ? "Expense updated" : "Expense added");
+      announceSaved(isEditing ? "Expense updated" : "Expense added");
       haptic("success");
       onSaved();
       if (onSuccess) {
@@ -1330,7 +1365,7 @@ function ExpenseFormFields({
                 required
                 placeholder="Dinner at Thalassa"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => handleTitleChange(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
@@ -1364,7 +1399,10 @@ function ExpenseFormFields({
                     key={cat.value}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setCategory(cat.value)}
+                    onClick={() => {
+                      setCategory(cat.value);
+                      setCategoryPicked(true);
+                    }}
                     className={cn(
                       "flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 px-1 pb-2 pt-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       active
@@ -1381,17 +1419,35 @@ function ExpenseFormFields({
           </fieldset>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor={`${formId}-description`}>Notes (optional)</Label>
-              <Textarea
-                id={`${formId}-description`}
-                name="description"
-                rows={2}
-                placeholder="Anything your friends should know"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
+            {showNotes ? (
+              <div className="space-y-1.5">
+                <Label htmlFor={`${formId}-description`}>
+                  Notes (optional)
+                </Label>
+                <Textarea
+                  id={`${formId}-description`}
+                  name="description"
+                  rows={2}
+                  placeholder="Anything your friends should know"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  autoFocus={!isEditing}
+                />
+              </div>
+            ) : (
+              <div className="space-y-1.5 sm:pt-6">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowNotes(true)}
+                  className="h-11 w-full justify-start pointer-fine:h-9 sm:w-auto"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add a note
+                </Button>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor={`${formId}-receiptUrl`}>
                 Receipt photo or link (optional)

@@ -45,7 +45,7 @@ export function ShellSkeletonFrame({
 
 function SignSkeleton() {
   return (
-    <div className="rounded-2xl bg-sign p-1.5">
+    <div className="rounded-2xl bg-sign-surface p-1.5">
       <div className="h-44 rounded-[0.7rem] border-2 border-white/90 p-5 sm:p-7">
         <div className="h-5 w-32 animate-pulse rounded-md bg-white/20" />
         <div className="mt-3 h-12 w-56 max-w-full animate-pulse rounded-lg bg-white/20" />
@@ -200,7 +200,7 @@ export function NewExpenseSkeleton() {
 export function InviteSkeleton() {
   return (
     <div
-      className="flex min-h-screen flex-col items-center justify-end bg-[#cfe6e6]"
+      className="flex min-h-screen flex-col items-center justify-end bg-sky"
       aria-busy="true"
       aria-label="Loading invitation"
     >

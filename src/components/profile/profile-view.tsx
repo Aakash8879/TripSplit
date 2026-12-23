@@ -19,7 +19,13 @@ import { RecoveryCodeDialog } from "@/components/auth/recovery-code-dialog";
 import { UpiDialog } from "@/components/auth/upi-dialog";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { ThemePicker } from "@/components/layout/theme-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Signboard } from "@/components/ui/signboard";
@@ -154,6 +160,19 @@ export function ProfileView({
                 }
                 onClick={() => setRecoveryOpen(true)}
               />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Appearance</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Dark mode is easier on the eyes at night. Auto follows your
+                device.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <ThemePicker />
             </CardContent>
           </Card>
 

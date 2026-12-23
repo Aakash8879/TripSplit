@@ -144,6 +144,7 @@ export function DashboardView({
                       currentUserId={userId}
                       amountMinor={item.transfer.amountMinor}
                       currency={item.currency}
+                      trip={{ id: item.tripId, name: item.tripName }}
                       detail={item.tripName}
                       onSettle={() =>
                         setSettleTarget({

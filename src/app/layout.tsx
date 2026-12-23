@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import { AndroidBackHandler } from "@/components/layout/android-back-handler";
 import { AppLaunchIntro } from "@/components/layout/app-launch-intro";
 import { Toaster } from "@/components/ui/sonner";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // Overpass descends from Highway Gothic, the lettering on road signs. This is a
@@ -54,6 +55,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${overpass.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* Before first paint, so dark mode never flashes white */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-full">
         <script
           dangerouslySetInnerHTML={{

@@ -29,14 +29,59 @@
   --positive: #08704d;
   --negative: #bd3119;
   --sign: #046a4a;
+  /* The green behind a sign's white lettering. Same as --sign in light mode,
+     but --sign turns lighter in dark mode so it stays readable as text. */
+  --sign-surface: #046a4a;
   --sign-foreground: #ffffff;
   --road: #222926;
   --road-foreground: #f4f6f2;
   --skeleton: #dfe4dc;
+  /* Sky and hills behind the sign-in page and invite card */
+  --sky: #cfe6e6;
+  --hill-far: #9cc7a8;
+  --hill-near: #5fa07a;
+  color-scheme: light;
+}
+
+/* The highway at night. Set on <html> by the script in the root layout. */
+:root[data-theme="dark"] {
+  --background: #0f1412;
+  --foreground: #e6ebe7;
+  --card: #1a211e;
+  --card-foreground: #e6ebe7;
+  --popover: #1f2724;
+  --popover-foreground: #e6ebe7;
+  --primary: #ffc629;
+  --primary-hover: #ffd45e;
+  --primary-foreground: #18201c;
+  --secondary: #252e2a;
+  --secondary-foreground: #e6ebe7;
+  --muted: #232b28;
+  --muted-foreground: #a4afa8;
+  --accent: #252e2a;
+  --accent-foreground: #e6ebe7;
+  --destructive: #c23a22;
+  --destructive-foreground: #ffffff;
+  --border: #2c3632;
+  --input: #46524c;
+  --ring: #5cd6a4;
+  --positive: #5cd6a4;
+  --negative: #ff8c75;
+  --sign: #5cd6a4;
+  --sign-surface: #0a6646;
+  --sign-foreground: #ffffff;
+  --road: #222926;
+  --road-foreground: #f4f6f2;
+  --skeleton: #2a3430;
+  --sky: #16262b;
+  --hill-far: #1f3a2c;
+  --hill-near: #1c4a33;
+  color-scheme: dark;
 }
 
 /* Phones turned sideways: little height, so bars shrink and stop sticking */
 @custom-variant short (@media (max-height: 500px));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -62,10 +107,14 @@
   --color-positive: var(--positive);
   --color-negative: var(--negative);
   --color-sign: var(--sign);
+  --color-sign-surface: var(--sign-surface);
   --color-sign-foreground: var(--sign-foreground);
   --color-road: var(--road);
   --color-road-foreground: var(--road-foreground);
   --color-skeleton: var(--skeleton);
+  --color-sky: var(--sky);
+  --color-hill-far: var(--hill-far);
+  --color-hill-near: var(--hill-near);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

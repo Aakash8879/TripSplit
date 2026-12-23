@@ -1118,6 +1118,7 @@ export function TripDetailView({
                       currentUserId={currentUserId}
                       amountMinor={t.amountMinor}
                       currency={trip.currency}
+                      trip={{ id: trip.id, name: trip.name }}
                       detail={
                         pendingMinor > 0
                           ? `${formatMinorCurrency(pendingMinor, trip.currency)} awaiting confirmation below`

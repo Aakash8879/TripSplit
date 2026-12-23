@@ -137,6 +137,7 @@ export function SettlementsView({
                 currentUserId={currentUserId}
                 amountMinor={item.transfer.amountMinor}
                 currency={item.currency}
+                trip={{ id: item.tripId, name: item.tripName }}
                 detail={
                   <Link
                     href={`/trips/${item.tripId}`}

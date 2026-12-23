@@ -31,6 +31,7 @@ import { toast } from "sonner";
 import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { AppUpdatePrompt } from "@/components/layout/app-update";
+import { ThemePicker } from "@/components/layout/theme-picker";
 import {
   GetAppBanner,
   MobileBrowserDownloadButton,
@@ -472,6 +473,10 @@ function AccountSheet({
               aria-hidden="true"
             />
           </button>
+        </li>
+        <li className="px-3 pb-2 pt-1">
+          <p className="mb-2 text-sm font-bold">Appearance</p>
+          <ThemePicker />
         </li>
         <li className="border-t border-border pt-1">
           <button

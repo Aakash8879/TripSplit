@@ -50,7 +50,7 @@ export function AcceptInviteCard({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-end bg-[#cfe6e6] pt-[env(safe-area-inset-top)]">
+    <div className="flex min-h-dvh flex-col items-center justify-end bg-sky pt-[env(safe-area-inset-top)]">
       <p className="mb-6 mt-8 px-5 text-center text-xl font-extrabold tracking-tight sm:mb-8 sm:mt-10 sm:text-2xl">
         {invitedBy} wants you on this trip
       </p>

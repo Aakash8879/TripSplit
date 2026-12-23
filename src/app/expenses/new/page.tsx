@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { NewExpenseSkeleton } from "@/components/layout/page-skeletons";
@@ -10,6 +11,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { LAST_TRIP_COOKIE } from "@/lib/last-trip";
 
 async function NewExpenseContent({
   userId,
@@ -18,7 +20,13 @@ async function NewExpenseContent({
   userId: string;
   searchParams: Promise<{ tripId?: string }>;
 }) {
-  const { tripId: defaultTripId } = await searchParams;
+  const [{ tripId: requestedTripId }, cookieStore] = await Promise.all([
+    searchParams,
+    cookies(),
+  ]);
+  // From a trip page the trip is in the link; from the Add button, use the
+  // trip you added to last time (if you're still in it and it's open)
+  const lastTripId = cookieStore.get(LAST_TRIP_COOKIE)?.value;
 
   const memberships = await prisma.tripMember.findMany({
     where: {
@@ -66,6 +74,10 @@ async function NewExpenseContent({
       members: p.members,
     })),
   }));
+
+  const defaultTripId = [requestedTripId, lastTripId].find(
+    (id) => id && trips.some((t) => t.id === id),
+  );
 
   if (trips.length === 0) {
     return (

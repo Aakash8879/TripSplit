@@ -105,7 +105,7 @@ export function SavedFriendsPicker({
                   className={cn(
                     "flex h-10 max-w-full cursor-pointer items-center gap-2 rounded-full border py-1 pl-1 pr-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60 pointer-coarse:h-11",
                     selected
-                      ? "border-sign bg-sign text-sign-foreground"
+                      ? "border-sign-surface bg-sign-surface text-sign-foreground"
                       : "border-border bg-card hover:bg-muted",
                   )}
                 >

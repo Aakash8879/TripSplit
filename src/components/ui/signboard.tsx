@@ -10,7 +10,7 @@ export function Signboard({
   return (
     <section
       className={cn(
-        "rounded-2xl bg-sign p-1.5 text-sign-foreground shadow-md",
+        "rounded-2xl bg-sign-surface p-1.5 text-sign-foreground shadow-md",
         className,
       )}
       {...props}
